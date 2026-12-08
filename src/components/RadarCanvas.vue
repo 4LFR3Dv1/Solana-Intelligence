@@ -212,6 +212,7 @@
 
 <script setup>
 import { ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
+import { attentionFromBlips } from '../agent-presence.js'
 
 const props = defineProps({
   focusedSymbol: {type: String, default: null},
@@ -237,7 +238,7 @@ const props = defineProps({
   }
 })
 
-const emit = defineEmits(['blip-click'])
+const emit = defineEmits(['blip-click','focus-vector'])
 
 const containerRef = ref(null)
 const canvasRef = ref(null)
@@ -254,7 +255,12 @@ let idleAnimationId = null // ID da animação idle
 const centerX = computed(() => canvasSize.value / 2)
 const centerY = computed(() => canvasSize.value / 2)
 const maxRadius = computed(() => canvasSize.value / 2 - 40) // Margem para labels
-const minRadius = computed(() => Math.max(20, canvasSize.value * 0.05)) // Raio mínimo proporcional
+const minRadius = computed(() => Math.max(20, canvasSize.value * 0.05))
+
+// Present actual normalized blip geometry to the Island, with asset identity to reject stale vectors.
+watch([blipPositions,()=>props.focusedSymbol,centerX,centerY,maxRadius],()=>{
+  emit('focus-vector',attentionFromBlips(blipPositions.value,props.focusedSymbol,{x:centerX.value,y:centerY.value},maxRadius.value))
+},{flush:'post'}) // Raio mínimo proporcional
 
 // Calcular tamanho do canvas baseado no container
 const updateCanvasSize = () => {
