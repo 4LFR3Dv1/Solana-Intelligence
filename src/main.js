@@ -1,0 +1,1 @@
+import {createApp} from 'vue'; import {createRouter,createMemoryHistory} from 'vue-router'; import App from './App.vue'; import './style.css'; const router=createRouter({history:createMemoryHistory(),routes:[{path:'/:pathMatch(.*)*',component:{template:'<div />'}}]}); const app=createApp(App); app.use(router); router.push('/').then(()=>app.mount('#app'));

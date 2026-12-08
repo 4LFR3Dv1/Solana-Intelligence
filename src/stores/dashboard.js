@@ -1,0 +1,1 @@
+import {state,assets,visible} from '../state.js'; export function useDashboardStore(){return {get radarOpportunities(){return visible.value},get btcPrice(){return assets[0].current_price},get btcChange(){return 0},get isOnline(){return false},refreshAll(){}}}
