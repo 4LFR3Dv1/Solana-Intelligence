@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {XENOS_IDENTITY,derivePresence,attentionFromBlips} from '../src/agent-presence.js';
 const identity=XENOS_IDENTITY;
-test("stable neutral identity",()=>assert.ok((()=>{const p=derivePresence({phase:'observing'});return p.expression==='observing'&&p.gazeX===0&&!p.looking&&Object.isFrozen(Object.freeze(identity))})()));
+test("stable neutral identity",()=>assert.ok((()=>{const p=derivePresence({phase:'observing'});return p.expression==='observing'&&p.gazeX===0&&!p.looking&&Object.isFrozen(identity)&&identity.id==='sne:xenos:01'&&identity.name==='XENOS'})()));
 test("idle is visual, not cognitive",()=>assert.ok((()=>derivePresence({phase:'observing',focus:'SOL'},true).expression==='resting')()));
 test("focus derives attention from the actual canvas position",()=>assert.ok((()=>{const a=attentionFromBlips([{opportunity:{symbol:'SOL'},x:80,y:35}],'SOL',{x:50,y:50},50);const p=derivePresence({phase:'observing',focus:'SOL'},false,a);return a.x===.6&&a.y===-.3&&p.expression==='attending'&&p.gazeX===1.5&&p.looking})()));
 test("stale vector never moves eyes",()=>assert.ok((()=>!derivePresence({phase:'observing',focus:'SOL'},false,{symbol:'JUP',x:1,y:1}).looking)()));

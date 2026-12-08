@@ -29,13 +29,13 @@ defineEmits(['focus','investigate','show-evidence']);
 const expanded=ref(false),idle=ref(false),pinned=ref(false),selected=ref(props.assets[0]?.symbol);
 let timer;
 const presence=computed(()=>derivePresence(props.snapshot,idle.value,props.attention));
-const phaseText=computed(()=>({observing:'OBSERVANDO',investigating:'INVESTIGANDO',finding:'DESCOBERTA',error:'FALHA'}[props.snapshot.phase]||'OBSERVANDO')+' · SIM');
+const phaseText=computed(()=>({resting:'REPOUSO VISUAL',observing:'OBSERVANDO',attending:'EM ATENÇÃO',investigating:'INVESTIGANDO',finding:'ANOMALIA',resolved:'SEM ANOMALIA',error:'FALHA',unavailable:'INDISPONÍVEL'}[presence.value.expression])+' · SIM');
 function armIdle(){clearTimeout(timer);idle.value=false;if(!expanded.value&&props.snapshot.phase==='observing')timer=setTimeout(()=>idle.value=true,5000)}
 function enter(e){if(e.pointerType==='mouse'){expanded.value=true;armIdle()}}
 function leave(e){if(e.pointerType==='mouse'&&!pinned.value&&props.snapshot.phase==='observing'){expanded.value=false;armIdle()}}
 function toggle(){expanded.value=!expanded.value;pinned.value=expanded.value;armIdle()}
 function pin(){pinned.value=true}
-watch(()=>props.snapshot.focus,symbol=>{if(symbol)selected.value=symbol});
+watch(()=>props.snapshot.focus,symbol=>{if(symbol)selected.value=symbol;armIdle()});
 watch(()=>props.snapshot.phase,phase=>{if(phase!=='observing')expanded.value=true;else if(!pinned.value)expanded.value=false;armIdle()});
 onMounted(armIdle);onUnmounted(()=>clearTimeout(timer));
 </script>
