@@ -3,6 +3,9 @@
     <canvas
       ref="canvasRef"
       class="radar-canvas"
+      data-testid="radar-canvas"
+      :data-focus="focusedSymbol || ''"
+      aria-label="Radar de mercado simulado"
       @mousemove="handleMouseMove"
       @mouseleave="handleMouseLeave"
       @click="handleClick"
@@ -53,7 +56,7 @@
             <span class="hud-stat-value tech-value tabular-nums">{{ opportunities.length }}</span>
           </div>
           <div class="hud-stat-row">
-            <span class="hud-stat-label tech-label">AVG INTENSITY</span>
+            <span class="hud-stat-label tech-label">AVG INTENSITY (SIM)</span>
             <span class="hud-stat-value tech-value tabular-nums">{{ averageScore }}</span>
           </div>
           <div class="hud-stat-row">
@@ -211,6 +214,7 @@
 import { ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
 
 const props = defineProps({
+  focusedSymbol: {type: String, default: null},
   opportunities: {
     type: Array,
     default: () => []
@@ -268,7 +272,7 @@ const updateCanvasSize = () => {
   const newSize = Math.min(availableWidth, availableHeight)
   
   // Limitar tamanho mínimo e máximo (mais compacto)
-  const minSize = 300
+  const minSize = 240
   const maxSize = 500 // Reduzido de 1000 para 500 para ser mais compacto
   
   canvasSize.value = Math.max(minSize, Math.min(maxSize, newSize))
@@ -939,6 +943,7 @@ const drawBlips = (ctx) => {
   blipPositions.value.forEach((blip, index) => {
     const opp = blip.opportunity
     const isHovered = hoveredBlip.value?.symbol === opp.symbol
+    const isFocused = props.focusedSymbol === opp.symbol
     
     // Cor baseado no sinal
     let color = '#ffff00' // NEUTRAL (amarelo)
@@ -952,7 +957,7 @@ const drawBlips = (ctx) => {
     }
     
     // Tamanho do blip
-    const size = isHovered ? blip.size * 1.5 : blip.size
+    const size = isHovered || isFocused ? blip.size * 1.25 : blip.size
     
     // Efeito de Bloom (brilho neon/CRT)
     ctx.shadowBlur = isHovered ? 15 : 10 // Mais brilho quando hovered
@@ -973,10 +978,10 @@ const drawBlips = (ctx) => {
     ctx.stroke()
     
     // Pulsação se hovered (com bloom)
-    if (isHovered) {
+    if (isHovered || isFocused) {
       ctx.shadowBlur = 8
       ctx.shadowColor = shadowColor
-      ctx.strokeStyle = color
+      ctx.strokeStyle = isFocused ? '#79ffe2' : color
       ctx.lineWidth = 1.5
       ctx.beginPath()
       ctx.arc(blip.x, blip.y, size + 5, 0, Math.PI * 2)
@@ -1037,7 +1042,7 @@ const drawCenter = (ctx) => {
       ctx.textAlign = 'center'
       ctx.textBaseline = 'bottom'
       const bestOffset = Math.max(5, canvasSize.value * 0.008)
-      ctx.fillText('BEST', centerX.value, centerY.value - minRadius.value - bestOffset)
+      ctx.fillText('FOCUS (SIM)', centerX.value, centerY.value - minRadius.value - bestOffset)
     }
   }
 }
@@ -1128,6 +1133,8 @@ watch(() => props.opportunities, (newOpps) => {
     drawRadar()
   })
 }, { deep: true, immediate: true })
+
+watch(() => props.focusedSymbol, () => drawRadar())
 
 watch(() => props.sweepAngle, () => {
   drawRadar()

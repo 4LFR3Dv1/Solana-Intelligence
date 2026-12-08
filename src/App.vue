@@ -1,1 +1,30 @@
-<template><main><div class="banner">SOLANA INTELLIGENCE / OFFLINE LAB / SYNTHETIC DATA / READ ONLY</div><div class="island"><DynamicIsland @search="search?.focus()" @refresh="reset"/></div><div class="toolbar"><input ref="search" v-model="query" placeholder="SOL, JUP, RAY..." aria-label="Ativo"><button @click="select">Buscar</button><button @click="reset">Todos</button><button @click="dispatch({type:'open_widget',widget:'volume_surge'})">Volume surge</button><span>{{state.focus||'Mercado'}} · {{visible.length}} ativos</span></div><section class="stage"><RadarCanvas :opportunities="visible" :btc-price="assets[0].current_price" :btc-change="0" @blip-click="focus"/><VolumeSurgeWidget v-if="state.widgets.includes('volume_surge')" :opportunities="assets" @filter-surge="surge" @close="dispatch({type:'close_widget',widget:'volume_surge'})"/></section><footer>SI-01 · historical hybrid · simulated observations, not trading signals</footer></main></template><script setup>import {ref} from 'vue';import RadarCanvas from './components/RadarCanvas.vue';import DynamicIsland from './components/DynamicIsland.vue';import VolumeSurgeWidget from './components/VolumeSurgeWidget.vue';import {assets,state,visible,dispatch} from './state.js';const query=ref(''),search=ref(null);function focus(a){if(a?.symbol){dispatch({type:'focus_asset',symbol:a.symbol})}}function select(){const a=assets.find(x=>x.symbol===query.value.trim().toUpperCase()||x.symbol===query.value.trim().toUpperCase()+'USDC');if(a)focus(a)}function reset(){dispatch({type:'focus_asset',symbol:null});dispatch({type:'filter_market',filter:'all'})}function surge(){dispatch({type:'focus_asset',symbol:null});dispatch({type:'filter_market',filter:'surge'})}</script>
+<template>
+  <main class="workspace">
+    <div class="banner">SOLANA INTELLIGENCE · OFFLINE LAB · SYNTHETIC DATA · READ ONLY</div>
+    <div class="island"><DynamicIsland :snapshot="state" :assets="assets" :count="visible.length" :reference="assets[0].current_price" @focus="focus" @investigate="investigate" @show-evidence="open('asset_evidence')"/></div>
+    <div class="toolbar">
+      <span data-testid="market-context">{{ state.focus||'Mercado' }} · {{ visible.length }} ativos</span>
+      <button @click="dispatch({type:'reset_view'})">Todos</button>
+      <button @click="dispatch({type:'filter_market',filter:'surge'})">Surges</button>
+      <button @click="open('volume_surge')">Volume surge</button>
+    </div>
+    <section class="stage" data-testid="workspace-stage">
+      <RadarCanvas :opportunities="visible" :focused-symbol="state.focus" :btc-price="assets[0].current_price" :btc-change="0" @blip-click="focus"/>
+      <div class="widget-tray">
+        <VolumeSurgeWidget v-if="state.widgets.includes('volume_surge')" :opportunities="assets" @filter-surge="dispatch({type:'filter_market',filter:'surge'})" @close="close('volume_surge')"/>
+        <EvidenceWidget v-if="state.widgets.includes('asset_evidence')&&state.finding" :finding="state.finding" @close="close('asset_evidence')"/>
+      </div>
+    </section>
+    <footer>SI-01.1 · composição histórica adaptada · investigação determinística, não sinais de trading</footer>
+  </main>
+</template>
+<script setup>
+import RadarCanvas from './components/RadarCanvas.vue';
+import DynamicIsland from './components/DynamicIsland.vue';
+import VolumeSurgeWidget from './components/VolumeSurgeWidget.vue';
+import EvidenceWidget from './components/EvidenceWidget.vue';
+import {assets,state,visible,dispatch,investigate} from './state.js';
+function focus(asset){const symbol=typeof asset==='string'?asset:asset?.symbol;if(symbol)dispatch({type:'focus_asset',symbol})}
+function open(widget){dispatch({type:'open_widget',widget})}
+function close(widget){dispatch({type:'close_widget',widget})}
+</script>

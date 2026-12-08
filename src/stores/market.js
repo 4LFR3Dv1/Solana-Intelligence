@@ -1,1 +1,0 @@
-export function useMarketStore(){return {signal:'NEUTRO',score:0}}

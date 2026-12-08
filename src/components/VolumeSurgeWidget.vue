@@ -1,6 +1,6 @@
 <template>
   <WidgetBase 
-    title="VOLUME SURGE"
+    title="VOLUME SURGE" widget-id="volume_surge"
     :initial-x="20"
     :initial-y="200"
     @close="$emit('close')"
@@ -35,6 +35,7 @@
 
 <script setup>
 import { computed } from 'vue'
+import { isSurge } from '../protocol.js'
 import WidgetBase from './WidgetBase.vue'
 
 const props = defineProps({
@@ -48,14 +49,11 @@ const emit = defineEmits(['close', 'filter-surge'])
 
 const volumeSurge = computed(() => {
   // Usar rvol_m30 ou rvol (dados do Wick Radar) em vez de volume_ratio
-  const highVolumeTargets = props.opportunities.filter(opp => {
-    const rvol = opp.rvol_m30 || opp.rvol || 0
-    return rvol > 2.0
-  })
+  const highVolumeTargets = props.opportunities.filter(isSurge)
   
   if (highVolumeTargets.length === 0) return null
   
-  const maxVolume = Math.max(...highVolumeTargets.map(t => t.rvol_m30 || t.rvol || 0))
+  const maxVolume = Math.max(...highVolumeTargets.map(t => t.rvol))
   const maxTarget = highVolumeTargets.find(t => (t.rvol_m30 || t.rvol) === maxVolume)
   
   return {
