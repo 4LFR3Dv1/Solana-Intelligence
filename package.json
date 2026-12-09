@@ -5,14 +5,19 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "test": "node --test"
+    "start": "node --env-file=.env.local server/index.mjs",
+    "agent:smoke": "node --env-file=.env.local scripts/si-agent-smoke.mjs",
+    "test": "node --test",
+    "agent:investigate": "node --env-file=.env.local scripts/si-investigate.mjs"
   },
   "dependencies": {
-    "vue": "3.5.13",
-    "lucide-vue-next": "0.468.0"
+    "@fontsource/barlow-condensed": "^5.2.8",
+    "@fontsource/ibm-plex-mono": "^5.2.7",
+    "lucide-vue-next": "0.468.0",
+    "vue": "3.5.13"
   },
   "devDependencies": {
-    "vite": "6.0.5",
-    "@vitejs/plugin-vue": "5.2.1"
+    "@vitejs/plugin-vue": "5.2.1",
+    "vite": "6.0.5"
   }
 }

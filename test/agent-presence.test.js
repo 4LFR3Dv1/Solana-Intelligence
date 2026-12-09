@@ -1,0 +1,16 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {XENOS_IDENTITY,derivePresence,attentionFromBlips} from '../src/agent-presence.js';
+const identity=XENOS_IDENTITY;
+test("stable neutral identity",()=>assert.ok((()=>{const p=derivePresence({phase:'observing'});return p.expression==='observing'&&p.gazeX===0&&!p.looking&&Object.isFrozen(identity)&&identity.id==='sne:xenos:01'&&identity.name==='XENOS'})()));
+test("idle is visual, not cognitive",()=>assert.ok((()=>derivePresence({phase:'observing',focus:'SOL'},true).expression==='resting')()));
+test("focus derives attention from the actual canvas position",()=>assert.ok((()=>{const a=attentionFromBlips([{opportunity:{symbol:'SOL'},x:80,y:35}],'SOL',{x:50,y:50},50);const p=derivePresence({phase:'observing',focus:'SOL'},false,a);return a.x===.6&&a.y===-.3&&p.expression==='attending'&&p.gazeX===1.5&&p.looking})()));
+test("stale vector never moves eyes",()=>assert.ok((()=>!derivePresence({phase:'observing',focus:'SOL'},false,{symbol:'JUP',x:1,y:1}).looking)()));
+test("invalid coordinates and absent blip fail closed",()=>assert.ok((()=>attentionFromBlips([],'SOL',{x:0,y:0},50)===null&&attentionFromBlips([{opportunity:{symbol:'SOL'},x:NaN,y:1}],'SOL',{x:0,y:0},50)===null&&attentionFromBlips([],'SOL',{x:0,y:0},0)===null)()));
+test("vectors remain bounded",()=>assert.ok((()=>{const a=attentionFromBlips([{opportunity:{symbol:'SOL'},x:1000,y:-1000}],'SOL',{x:0,y:0},50);return a.x===1&&a.y===-1})()));
+test("investigating is authoritative, even if island idle",()=>assert.ok((()=>derivePresence({phase:'investigating',focus:'SOL',investigation:{id:'r1',symbol:'SOL'}},true).expression==='investigating')()));
+test("missing or mismatched investigation never animates as active",()=>assert.ok((()=>derivePresence({phase:'investigating',focus:'SOL',investigation:{id:'r1',symbol:'JUP'}}).expression==='unavailable'&&derivePresence({phase:'investigating',focus:'SOL'}).expression==='unavailable')()));
+test("finding and normal resolution are distinct",()=>assert.ok((()=>derivePresence({phase:'finding',focus:'SOL',finding:{id:'r1',symbol:'SOL',anomaly:true}}).expression==='finding'&&derivePresence({phase:'finding',focus:'SOL',finding:{id:'r1',symbol:'SOL',anomaly:false}}).expression==='resolved')()));
+test("missing or forged finding never shows success",()=>assert.ok((()=>derivePresence({phase:'finding',focus:'SOL',finding:{id:'r1',symbol:'JUP',anomaly:true}}).expression==='unavailable'&&derivePresence({phase:'finding',focus:'SOL',finding:{id:'r1',symbol:'SOL'}}).expression==='unavailable')()));
+test("error and unknown state cannot suggest activity",()=>assert.ok((()=>derivePresence({phase:'error'},true).expression==='error'&&derivePresence({phase:'offline'}).expression==='unavailable'&&!derivePresence(null).looking)()));
+test("pure presentation preserves workspace",()=>assert.ok((()=>{const s=Object.freeze({phase:'observing',focus:'SOL'}),a=Object.freeze({symbol:'SOL',x:1,y:1});const p=derivePresence(s,false,a);return p.gazeX===2.5&&p.gazeY===2.2&&s.phase==='observing'&&a.x===1})()));

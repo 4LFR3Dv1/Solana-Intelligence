@@ -1,0 +1,66 @@
+{
+  "keys": [
+    {
+      "identity": {
+        "key_id": "solana-intelligence-v1",
+        "public_key": "e7cbd9ba49010838eed99cb401837517ea7ae11eef3709530d4aad7a74b6c33e"
+      },
+      "role": {
+        "client": "solana-intelligence"
+      }
+    }
+  ],
+  "agents": [
+    {
+      "id": "solana-intelligence",
+      "revision": "1",
+      "role": "intelligence",
+      "enabled": true
+    }
+  ],
+  "providers": [],
+  "models": [],
+  "routes": [
+    {
+      "id": "solana-intelligence-native-v2",
+      "revision": "1",
+      "agent": "solana-intelligence",
+      "model": "deepseek-v4.1-flash-1017",
+      "executor": "railway-nebius-worker",
+      "domain": "solana-intelligence",
+      "enabled": true,
+      "bound": {
+        "microusd": "59000",
+        "input_tokens": "131072",
+        "output_tokens": "16384"
+      },
+      "qualifications": {
+        "responses": {
+          "evidence": "bf61eabe45d33ba663890b1e5bb26318b0bccbac383636ad9989f631bd01f16a",
+          "valid_until": "1804355515"
+        }
+      }
+    }
+  ],
+  "route_qualifications": [],
+  "principals": [
+    {
+      "principal": "solana-intelligence",
+      "enabled": true,
+      "capabilities": [
+        "responses"
+      ]
+    }
+  ],
+  "domains": [
+    {
+      "id": "solana-intelligence",
+      "limit": {
+        "microusd": "250000",
+        "input_tokens": "524288",
+        "output_tokens": "65536"
+      },
+      "max_inflight": 1
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "router": "100.75.152.26:8080",
+  "audience": "factory-railway-resident",
+  "route": "solana-intelligence-native-v2",
+  "principal": "solana-intelligence",
+  "client_key_id": "solana-intelligence-v1",
+  "client_seed": "/home/renan/.local/share/llmrouter/qualifications/solana-intelligence-20261208/ed25519.seed",
+  "server_public": "/home/renan/.local/share/llmrouter/resident/server.json",
+  "trust_tailnet_rpc": true,
+  "remote_worker": true
+}

@@ -1,61 +1,227 @@
 <template>
-  <header class="tactical-island" :class="{'is-expanded':expanded,'is-idle':idle}" :data-phase="snapshot.phase" data-testid="living-island" @pointerenter="enter" @pointerleave="leave">
-    <div class="island-bar">
-      <span class="island-brand"><span class="radar-pulse" aria-hidden="true"></span><span>SNE <span class="brand-long">INTELLIGENCE</span></span></span>
-      <span class="island-phase" role="status">{{ phaseText }}</span>
-      <span class="island-market">{{ count }} ALVOS · SOL ${{ reference.toFixed(0) }} SIM</span>
-      <button class="island-toggle" type="button" :aria-expanded="expanded" @click="toggle">{{ expanded?'Recolher':'Expandir' }}</button>
+  <header
+    ref="islandRef"
+    class="tactical-island"
+    :class="{ 'is-expanded': expanded, 'is-idle': idle }"
+    :data-phase="snapshot.phase"
+    data-testid="living-island"
+    @mouseenter="enter"
+    @mouseleave="leave"
+    @click="toggle"
+    @keydown.enter.self.prevent="toggle"
+    @keydown.space.self.prevent="toggle"
+    tabindex="0"
+    role="region"
+    :aria-label="`Xenos island — ${presence.label}`"
+  >
+    <span class="xenos-socket" :class="{ 'at-expanded': expanded }" data-xenos-anchor="dock" aria-hidden="true"></span>
+
+    <div v-show="!expanded" class="island-collapsed">
+      <span class="logo-text">XENOS</span>
+      <span class="island-phase">{{ phaseText }}</span>
+      <span class="island-market">{{ priceLabel }}</span>
     </div>
-    <div v-if="expanded" class="island-expanded">
-      <form class="island-actions" @submit.prevent="$emit('investigate',selected)" @focusin="pin">
-        <label for="island-asset">ATIVO</label>
-        <select id="island-asset" v-model="selected" @change="$emit('focus',selected)">
-          <option v-for="asset in assets" :key="asset.symbol" :value="asset.symbol">{{ asset.symbol }}</option>
-        </select>
-        <button type="submit" :disabled="snapshot.phase==='investigating'">Investigar</button>
-        <button v-if="snapshot.finding" type="button" @click="$emit('show-evidence')">Evidência</button>
-        <span v-if="snapshot.finding" class="finding-summary">{{ snapshot.finding.symbol }} · RVOL {{ snapshot.finding.rvol.toFixed(1) }}x · {{ snapshot.finding.anomaly?'anomalia simulada':'sem anomalia' }}</span>
-        <span v-else class="finding-summary">Analista determinístico · sem inferência</span>
-      </form>
+
+    <div v-show="expanded" class="island-expanded" @click.stop>
+      <div class="island-status" role="status">
+        <span>{{ phaseText }}</span>
+        <span class="island-dot" aria-hidden="true"></span>
+        <span>{{ statusLabel }} · {{ timeLabel }}</span>
+        <span v-if="away" class="island-away">AWAY · {{ snapshot.focus }}</span>
+      </div>
+
+      <div class="island-chat" data-testid="island-chat">
+        <div ref="threadEl" class="island-thread" data-testid="island-thread">
+          <p v-if="!messages.length" class="thread-hint">Ask about an asset. The radar follows the answer.</p>
+          <div v-for="message in messages" :key="message.id" class="msg" :class="message.role">
+            <template v-if="message.role === 'user'">
+              <span class="msg-user">{{ message.text }}</span>
+            </template>
+            <template v-else-if="message.error">
+              <span class="msg-error">{{ message.error }}</span>
+            </template>
+            <template v-else>
+              <p v-if="message.document.hypothesis && !message.document.blocks.some(block => block.type === 'text')" class="msg-text">{{ message.document.hypothesis }}</p>
+              <template v-for="block in message.document.blocks" :key="block.id">
+                <p v-if="block.type === 'text'" class="msg-text">{{ block.content }}</p>
+                <span v-else-if="block.type === 'metric'" class="chip">{{ block.label }} {{ formatBlock(block) }}</span>
+              </template>
+            </template>
+          </div>
+          <div v-if="sending" class="msg agent thinking">Xenos is reading the market…</div>
+        </div>
+
+        <form class="island-composer" @submit.prevent="submit" @click="focusComposer">
+          <textarea
+            ref="inputEl"
+            v-model="draft"
+            class="island-input"
+            rows="2"
+            :disabled="sending"
+            placeholder="Ask Xenos…"
+            aria-label="Message Xenos"
+            @input="resizeInput"
+            @keydown.enter.exact.prevent="submit"
+          ></textarea>
+          <span class="composer-hint" aria-hidden="true">↵</span>
+        </form>
+      </div>
     </div>
   </header>
 </template>
+
 <script setup>
-import {ref,computed,watch,onMounted,onUnmounted} from 'vue';
-const props=defineProps({snapshot:{type:Object,required:true},assets:{type:Array,required:true},count:{type:Number,required:true},reference:{type:Number,required:true}});
-defineEmits(['focus','investigate','show-evidence']);
-const expanded=ref(false),idle=ref(false),pinned=ref(false),selected=ref(props.assets[0]?.symbol);
+import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue';
+import { derivePresence } from '../agent-presence.js';
+import { messages, sending, send } from '../conversation.js';
+import { bumpLayout } from '../rover.js';
+
+const props = defineProps({
+  snapshot: { type: Object, required: true },
+  assets: { type: Array, required: true },
+  count: { type: Number, required: true },
+  reference: { type: Number, required: true },
+  fetchedAt: { type: String, default: null },
+  attention: { type: Object, default: null },
+});
+defineEmits(['focus', 'show-evidence']);
+
+const expanded = ref(false);
+const idle = ref(false);
+const pinned = ref(false);
+const draft = ref('');
+const threadEl = ref(null);
+const inputEl = ref(null);
 let timer;
-const phaseText=computed(()=>({observing:'OBSERVANDO',investigating:'INVESTIGANDO',finding:'DESCOBERTA',error:'FALHA'}[props.snapshot.phase]||'OBSERVANDO')+' · SIM');
-function armIdle(){clearTimeout(timer);idle.value=false;if(!expanded.value&&props.snapshot.phase==='observing')timer=setTimeout(()=>idle.value=true,5000)}
-function enter(e){if(e.pointerType==='mouse'){expanded.value=true;armIdle()}}
-function leave(e){if(e.pointerType==='mouse'&&!pinned.value&&props.snapshot.phase==='observing'){expanded.value=false;armIdle()}}
-function toggle(){expanded.value=!expanded.value;pinned.value=expanded.value;armIdle()}
-function pin(){pinned.value=true}
-watch(()=>props.snapshot.focus,symbol=>{if(symbol)selected.value=symbol});
-watch(()=>props.snapshot.phase,phase=>{if(phase!=='observing')expanded.value=true;else if(!pinned.value)expanded.value=false;armIdle()});
-onMounted(armIdle);onUnmounted(()=>clearTimeout(timer));
+
+const presence = computed(() => derivePresence(props.snapshot, idle.value, props.attention));
+const phaseText = computed(() => ({
+  resting: 'RESTING',
+  observing: 'OBSERVING',
+  attending: 'ATTENDING',
+  investigating: 'INVESTIGATING',
+  finding: 'ANOMALY',
+  resolved: 'NO ANOMALY',
+  error: 'FAILURE',
+  unavailable: 'UNAVAILABLE',
+}[presence.value.expression] ?? 'OBSERVING'));
+const statusLabel = computed(() => props.snapshot.status === 'ready' ? 'LIVE' : props.snapshot.status === 'error' ? 'ERROR' : 'SYNC');
+const away = computed(() => props.snapshot.phase === 'investigating' || (props.snapshot.phase === 'finding' && props.snapshot.widgets.includes('asset_evidence')));
+watch([expanded, idle], () => bumpLayout());
+const priceLabel = computed(() => {
+  const value = Number(props.reference);
+  if (!Number.isFinite(value) || value <= 0) return '--';
+  return value >= 1 ? `$${value.toFixed(2)}` : `$${value.toPrecision(4)}`;
+});
+const timeLabel = computed(() => props.fetchedAt ? new Date(props.fetchedAt).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }) : '--:--');
+
+async function submit() {
+  const text = draft.value.trim();
+  if (!text || sending.value) return;
+  draft.value = '';
+  await nextTick();
+  resizeInput();
+  inputEl.value?.focus();
+  send(text);
+}
+function focusComposer() {
+  if (!sending.value) inputEl.value?.focus();
+}
+function resizeInput() {
+  const element = inputEl.value;
+  if (!element) return;
+  element.style.height = 'auto';
+  element.style.height = `${Math.min(96, Math.max(52, element.scrollHeight))}px`;
+}
+function formatBlock(block) {
+  const value = block.value;
+  if (typeof value !== 'number') return String(value ?? '—');
+  if (block.unit === 'USD') return value >= 1e9 ? `$${(value / 1e9).toFixed(2)}B` : value >= 1e6 ? `$${(value / 1e6).toFixed(1)}M` : value >= 1 ? `$${value.toFixed(2)}` : `$${value.toPrecision(4)}`;
+  if (block.unit === '%') return `${value.toFixed(2)}%`;
+  if (block.unit === 'x') return `${value.toFixed(2)}×`;
+  return String(value);
+}
+function armIdle() {
+  clearTimeout(timer);
+  idle.value = false;
+  if (!expanded.value && props.snapshot.phase === 'observing') timer = setTimeout(() => { idle.value = true; }, 5000);
+}
+function enter() {
+  if (!expanded.value) expanded.value = true;
+  armIdle();
+}
+function leave() {
+  if (!pinned.value && props.snapshot.phase === 'observing') expanded.value = false;
+  armIdle();
+}
+function toggle() {
+  expanded.value = !expanded.value;
+  pinned.value = expanded.value;
+  armIdle();
+}
+
+watch(messages, async () => {
+  await nextTick();
+  if (threadEl.value) threadEl.value.scrollTop = threadEl.value.scrollHeight;
+}, { deep: true });
+watch(() => props.snapshot.phase, phase => {
+  if (phase !== 'observing') expanded.value = true;
+  else if (!pinned.value) expanded.value = false;
+  armIdle();
+});
+
+onMounted(armIdle);
+onUnmounted(() => clearTimeout(timer));
 </script>
+
 <style scoped>
-.tactical-island{width:min(96vw,600px);border:1px solid #00ff41;background:rgba(0,20,10,.95);border-radius:28px;box-shadow:0 8px 32px #000b,0 0 34px #00ff4140;transition:width .4s ease,border-radius .4s;max-width:100%;overflow:hidden;position:relative;font-family:'Share Tech Mono',monospace}
-.tactical-island.is-expanded{width:min(96vw,940px);border-radius:12px}
-.tactical-island.is-idle{width:min(92vw,360px);box-shadow:0 0 12px #00ff4122}
-.island-bar{display:flex;align-items:center;gap:12px;min-height:48px;padding:7px 16px;white-space:nowrap;overflow-x:auto}
-.island-brand{display:flex;align-items:center;gap:9px;font-size:14px;font-weight:bold;letter-spacing:1px;color:#00ff41}
-.radar-pulse{display:inline-block;position:relative;width:26px;height:26px;border-radius:8px;background:#00ff41;flex:none;box-shadow:0 0 14px #00ff4166}
-.radar-pulse::before,.radar-pulse::after{content:'';position:absolute;inset:5px;border:1px solid #002b12;border-radius:50%}
-.radar-pulse::after{inset:10px;background:#002b12}
-.is-idle .radar-pulse{background:transparent;box-shadow:none;border:1px solid #00ff41}
-.is-idle .radar-pulse::before{border-color:#00ff41;animation:pulse 2s ease-out infinite}
-@keyframes pulse{0%{transform:scale(.5);opacity:1}100%{transform:scale(1.7);opacity:0}}
-.island-phase{font-size:11px;color:#a3ffc1}
-.island-market{font-size:10px;color:#68ba83;margin-left:auto}
-.island-toggle{flex:none;font-size:10px;padding:6px 9px}
-.island-expanded{padding:0 14px 12px}
-.island-actions{display:flex;align-items:center;gap:9px;overflow-x:auto;white-space:nowrap;min-width:0;padding-top:10px;border-top:1px solid #00ff4129}
-.island-actions label{font-size:10px;color:#8cbd9b}
-.finding-summary{font-size:11px;color:#a3ffc1}
-.is-idle .island-market,.is-idle .brand-long{display:none}
-@media(max-width:640px){.brand-long,.island-market{display:none}.island-bar{padding:7px 10px;gap:8px}.island-toggle{margin-left:auto}.island-actions{padding-bottom:5px}}
-@media(prefers-reduced-motion:reduce){.tactical-island,.radar-pulse::before{transition:none;animation:none}}
+.tactical-island{position:relative;z-index:20;max-width:100%;background:var(--panel);backdrop-filter:blur(18px);border:1px solid var(--line);font-family:var(--font-mono);transition:all var(--motion-standard) var(--ease-enter);box-shadow:var(--depth-panel),var(--depth-signal);overflow:hidden;cursor:pointer}
+.tactical-island:focus-visible{outline:2px solid var(--signal);outline-offset:3px}
+.tactical-island:not(.is-expanded){width:min(88vw,460px);height:50px;border-radius:25px}
+.tactical-island.is-expanded{width:min(95vw,760px);border-radius:6px;cursor:default}
+.tactical-island.is-idle:not(.is-expanded){width:min(52vw,260px);height:40px;border-radius:20px;opacity:.86;box-shadow:0 4px 16px var(--surface-1),0 0 20px var(--line-hot)}
+.tactical-island.is-idle .island-market{display:none}
+.tactical-island.is-idle .logo-text{font-size:11px;letter-spacing:1.2px}
+.tactical-island.is-idle .xenos-socket{transform:translateY(-50%) scale(.86);opacity:.3}
+.tactical-island.is-idle .xenos-socket.at-expanded{transform:scale(.86);opacity:.3}
+
+.xenos-socket{position:absolute;left:9px;top:50%;transform:translateY(-50%);width:52px;height:52px;border:1px dashed var(--line);border-radius:12px;opacity:.5;z-index:2;pointer-events:none}
+.xenos-socket.at-expanded{top:12px;transform:none;left:12px}
+.island-away{margin-left:auto;color:var(--signal);font-size:.5rem;letter-spacing:.14em;text-transform:uppercase}
+
+.island-collapsed{display:flex;align-items:center;gap:10px;padding:0 1rem 0 60px;height:100%}
+.logo-text{font-weight:500;font-size:13px;color:var(--signal);letter-spacing:.18em}
+.island-phase{font-size:10px;color:var(--brand-accent);letter-spacing:1px}
+.island-market{margin-left:auto;font-family:var(--font-display);font-size:1.1rem;letter-spacing:.04em;color:var(--ink)}
+
+.island-expanded{padding:1.1rem 1.25rem 1.1rem 64px;display:flex;flex-direction:column;gap:.8rem}
+.island-status{display:flex;align-items:center;gap:8px;font-size:10px;color:var(--brand-accent);letter-spacing:1px}
+.island-dot{width:4px;height:4px;border-radius:50%;background:var(--line-hot)}
+
+.island-chat{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:4px;background:var(--panel);overflow:hidden}
+.island-thread{display:flex;flex-direction:column;gap:7px;max-height:210px;min-height:56px;overflow-y:auto;padding:10px 10px 6px}
+.thread-hint{margin:0;font-size:11px;color:var(--dim)}
+.msg{font-size:11px;line-height:1.45}
+.msg.user{align-self:flex-end;background:var(--surface-2);border:1px solid var(--line-hot);border-radius:4px;padding:5px 9px;max-width:88%}
+.msg.agent{align-self:flex-start;color:var(--ink)}
+.msg.thinking{color:var(--brand-accent);font-style:italic}
+.msg-text{margin:0 0 4px}
+.msg-error{color:var(--danger)}
+.msg-user{color:var(--brand-ink)}
+.chip{display:inline-block;margin:2px 4px 0 0;padding:2px 6px;border:1px solid var(--line);border-radius:2px;font-size:10px;letter-spacing:.04em;color:var(--brand-accent)}
+
+.island-composer{display:flex;align-items:flex-end;gap:8px;padding:8px;border-top:1px solid var(--line);background:var(--surface-1)66;cursor:text}
+.island-input{flex:1;min-height:52px;max-height:96px;resize:none;padding:9px 10px;font-family:inherit;font-size:12px;line-height:1.45;background:var(--surface-1);border:1px solid var(--line);border-radius:2px;color:var(--ink)}
+.island-input::placeholder{color:var(--line-hot)}
+.island-input:focus-visible{outline:2px solid var(--signal);outline-offset:1px}
+.composer-hint{color:var(--line-hot);font-size:12px;padding-bottom:8px}
+
+@media(max-width:640px){
+  .tactical-island:not(.is-expanded){width:calc(100vw - 2rem)}
+  .tactical-island.is-expanded{width:calc(100vw - 1rem)}
+  .island-expanded{padding:.9rem .9rem .9rem 56px}
+  .island-market{display:none}
+  .island-thread{max-height:38vh}
+}
+@media(prefers-reduced-motion:reduce){.tactical-island{transition:none;animation:none}}
 </style>

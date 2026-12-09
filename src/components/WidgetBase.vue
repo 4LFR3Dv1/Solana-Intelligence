@@ -1,7 +1,7 @@
 <template>
-  <section ref="panel" class="widget" :data-widget="widgetId" :style="position">
+  <section ref="panel" class="widget" :data-widget="widgetId" :data-xenos-anchor="'panel:' + widgetId" :style="position">
     <header @pointerdown="start" @pointermove="move" @pointerup="stop" @pointercancel="stop" @lostpointercapture="stop">
-      <span>{{ title }}</span><button type="button" @pointerdown.stop @click="$emit('close')" :aria-label="'Fechar '+title">×</button>
+      <span>{{ title }}</span><button type="button" @pointerdown.stop @click="$emit('close')" :aria-label="'Close '+title">×</button>
     </header>
     <slot/>
   </section>
@@ -21,8 +21,9 @@ function resize(){if(x.value!==null&&y.value!==null)clamp(x.value,y.value)}
 onMounted(()=>window.addEventListener('resize',resize));onUnmounted(()=>window.removeEventListener('resize',resize));
 </script>
 <style scoped>
-.widget{position:absolute;width:200px;box-sizing:border-box;background:#001a0bee;border:1px solid #00ff4160;border-radius:8px;padding:12px;color:#00ff41;pointer-events:auto;box-shadow:0 0 18px #00ff411a;font:11px 'Share Tech Mono',monospace}
-header{display:flex;align-items:center;justify-content:space-between;gap:8px;cursor:grab;touch-action:none;border-bottom:1px solid #00ff4130;padding-bottom:8px;margin-bottom:12px}
-header button{padding:2px 7px;background:transparent;border:0}
+.widget{position:absolute;width:200px;box-sizing:border-box;background:var(--panel);border:1px solid var(--line);border-radius:2px;padding:12px;color:var(--ink);pointer-events:auto;box-shadow:var(--depth-panel);font:11px/1.5 var(--font-mono);backdrop-filter:blur(10px)}
+header{display:flex;align-items:center;justify-content:space-between;gap:8px;cursor:grab;touch-action:none;border-bottom:1px solid var(--line);padding-bottom:8px;margin-bottom:12px;font-size:.55rem;letter-spacing:.14em;color:var(--muted);text-transform:uppercase}
+header button{padding:0 4px;background:transparent;border:0;color:var(--dim);font-size:12px;line-height:1}
+header button:hover{color:var(--signal)}
 @media(max-width:900px){.widget{position:relative;left:auto!important;right:auto!important;top:auto!important;flex:0 0 min(220px,75vw);scroll-snap-align:start}header{cursor:default;touch-action:auto}}
 </style>

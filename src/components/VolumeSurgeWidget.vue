@@ -1,135 +1,93 @@
 <template>
-  <WidgetBase 
-    title="VOLUME SURGE" widget-id="volume_surge"
-    :initial-x="20"
-    :initial-y="200"
-    @close="$emit('close')"
-  >
-    <div v-if="volumeSurge" class="volume-alert-content">
-      <div class="alert-icon">⚡</div>
-      <div class="alert-stats">
-        <div class="stat-row">
-          <span class="label">RATIO:</span>
-          <span class="value">{{ volumeSurge.ratio.toFixed(1) }}x</span>
-        </div>
-        <div class="stat-row">
-          <span class="label">COUNT:</span>
-          <span class="value">{{ volumeSurge.count }} alvos</span>
-        </div>
-        <div class="stat-row">
-          <span class="label">MAX VOL:</span>
-          <span class="value">{{ volumeSurge.maxSymbol }}</span>
-        </div>
+  <WidgetBase title="MARKET PULSE" widget-id="volume_surge" :initial-x="20" :initial-y="380" @close="$emit('close')">
+    <div class="pulse">
+      <div class="pulse-row">
+        <span>Breadth</span>
+        <b>{{ breadth }}%</b>
       </div>
-      
-      <button class="action-button" @click="filterBySurge">
-        FILTRAR SURGES →
-      </button>
-    </div>
-    
-    <div v-else class="no-alert">
-      <span>✓ Volume Normal</span>
+      <div class="bar"><i :style="{ width: breadth + '%' }"></i></div>
+
+      <div class="pulse-row">
+        <span>Avg RVOL</span>
+        <b>{{ averageRvol }}×</b>
+      </div>
+      <div class="pulse-row">
+        <span>Surges</span>
+        <b :class="{ hot: surges > 0 }">{{ surges }}</b>
+      </div>
+
+      <div class="divider"></div>
+
+      <div class="pulse-row">
+        <span>Top mover</span>
+        <b>{{ topMover.symbol ?? '--' }} <em :class="dir(topMover.change24h)">{{ pct(topMover.change24h) }}</em></b>
+      </div>
+      <div class="pulse-row">
+        <span>Volume leader</span>
+        <b>{{ volumeLeader.symbol ?? '--' }} <em>{{ volumeShare }}%</em></b>
+      </div>
+      <div class="pulse-row">
+        <span>Universe</span>
+        <b>{{ assets.length }}</b>
+      </div>
     </div>
   </WidgetBase>
 </template>
 
 <script setup>
-import { computed } from 'vue'
-import { isSurge } from '../protocol.js'
-import WidgetBase from './WidgetBase.vue'
+import { computed } from 'vue';
+import WidgetBase from './WidgetBase.vue';
 
 const props = defineProps({
-  opportunities: { 
-    type: Array, 
-    default: () => [] 
-  }
-})
+  opportunities: { type: Array, default: () => [] },
+});
+defineEmits(['close']);
 
-const emit = defineEmits(['close', 'filter-surge'])
+const assets = computed(() => props.opportunities ?? []);
+const priced = computed(() => assets.value.filter(asset => Number.isFinite(asset.change24h)));
 
-const volumeSurge = computed(() => {
-  // Usar rvol_m30 ou rvol (dados do Wick Radar) em vez de volume_ratio
-  const highVolumeTargets = props.opportunities.filter(isSurge)
-  
-  if (highVolumeTargets.length === 0) return null
-  
-  const maxVolume = Math.max(...highVolumeTargets.map(t => t.rvol))
-  const maxTarget = highVolumeTargets.find(t => (t.rvol_m30 || t.rvol) === maxVolume)
-  
-  return {
-    count: highVolumeTargets.length,
-    ratio: maxVolume,
-    maxSymbol: maxTarget?.symbol || '---'
-  }
-})
+const breadth = computed(() => {
+  if (!priced.value.length) return 0;
+  return Math.round((priced.value.filter(asset => asset.change24h >= 0).length / priced.value.length) * 100);
+});
 
-const filterBySurge = () => {
-  emit('filter-surge')
-}
+const deep = computed(() => assets.value.filter(asset => Number.isFinite(asset.rvol)));
+const averageRvol = computed(() => {
+  if (!deep.value.length) return '--';
+  return (deep.value.reduce((sum, asset) => sum + asset.rvol, 0) / deep.value.length).toFixed(2);
+});
+const surges = computed(() => assets.value.filter(asset => Number.isFinite(asset.rvol) && asset.rvol >= 2).length);
+
+const topMover = computed(() => {
+  if (!priced.value.length) return {};
+  return [...priced.value].sort((a, b) => Math.abs(b.change24h) - Math.abs(a.change24h))[0];
+});
+
+const volumeLeader = computed(() => {
+  const list = assets.value.filter(asset => Number.isFinite(asset.volume24h));
+  if (!list.length) return {};
+  return [...list].sort((a, b) => b.volume24h - a.volume24h)[0];
+});
+const volumeShare = computed(() => {
+  const total = assets.value.reduce((sum, asset) => sum + (asset.volume24h ?? 0), 0);
+  if (!total || !volumeLeader.value.volume24h) return '--';
+  return ((volumeLeader.value.volume24h / total) * 100).toFixed(1);
+});
+
+const pct = value => Number.isFinite(value) ? `${value >= 0 ? '+' : ''}${value.toFixed(2)}%` : '--';
+const dir = value => ({ up: (value ?? 0) >= 0, down: (value ?? 0) < 0 });
 </script>
 
 <style scoped>
-.volume-alert-content {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.alert-icon {
-  font-size: 32px;
-  text-align: center;
-  animation: pulse 2s infinite;
-}
-
-@keyframes pulse {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.5; }
-}
-
-.alert-stats {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.stat-row {
-  display: flex;
-  justify-content: space-between;
-  padding: 4px 0;
-}
-
-.label {
-  opacity: 0.7;
-  font-size: 10px;
-}
-
-.value {
-  font-weight: bold;
-  color: #00ff41;
-}
-
-.action-button {
-  background: transparent;
-  border: 1px solid #00ff41;
-  color: #00ff41;
-  padding: 8px 12px;
-  cursor: pointer;
-  font-family: 'Share Tech Mono', monospace;
-  font-size: 10px;
-  text-transform: uppercase;
-  letter-spacing: 1px;
-  transition: all 0.2s;
-  border-radius: 4px;
-}
-
-.action-button:hover {
-  background: rgba(0, 255, 65, 0.1);
-  box-shadow: 0 0 15px rgba(0, 255, 65, 0.4);
-}
-
-.no-alert {
-  text-align: center;
-  opacity: 0.6;
-  padding: 12px;
-}
+.pulse{display:flex;flex-direction:column;gap:7px}
+.pulse-row{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.pulse-row span{font-size:.48rem;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.pulse-row b{font-family:var(--font-display);font-size:1rem;font-weight:400;letter-spacing:.02em;color:var(--brand-ink)}
+.pulse-row b.hot{color:var(--signal)}
+.pulse-row em{font-style:normal;font-family:var(--font-mono);font-size:.5rem;margin-left:4px}
+.pulse-row em.up{color:var(--signal)}
+.pulse-row em.down{color:var(--danger)}
+.bar{height:4px;background:rgba(156,181,166,.14)}
+.bar i{display:block;height:100%;background:var(--signal-soft)}
+.divider{height:1px;background:var(--line);margin:3px 0}
 </style>

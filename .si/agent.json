@@ -1,0 +1,13 @@
+{
+  "principal": "solana-intelligence",
+  "route": "solana-intelligence-native-v2",
+  "capability": "responses",
+  "model": "deepseek-ai/DeepSeek-V4.1-Flash-1017",
+  "bridge_url": "http://127.0.0.1:18764",
+  "bridge_token_env": "SI_AGENT_BRIDGE_TOKEN",
+  "budget": {
+    "microusd": "250000",
+    "input_tokens": "524288",
+    "output_tokens": "65536"
+  }
+}

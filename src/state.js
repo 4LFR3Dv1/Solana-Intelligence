@@ -1,16 +1,77 @@
-import {shallowRef,readonly,computed,nextTick} from 'vue';
-import {initialState,transition,visibleAssets} from './protocol.js';
-export const assets=Object.freeze([{symbol:'SOLUSDC',score:8.1,rvol:1.8,current_price:145},{symbol:'JUPUSDC',score:8.7,rvol:3.2,current_price:.9},{symbol:'RAYUSDC',score:7.4,rvol:2.8,current_price:3.4},{symbol:'BONKUSDC',score:6.8,rvol:4.1,current_price:.00002},{symbol:'JTOUSDC',score:5.2,rvol:1.2,current_price:2.1},{symbol:'PYTHUSDC',score:4.7,rvol:1.1,current_price:.3},{symbol:'ORCAUSDC',score:4.1,rvol:1.4,current_price:2.8}].map(x=>Object.freeze({...x,signal:'NEUTRAL'})));
-const current=shallowRef(initialState());
-export const state=readonly(current);
-export const visible=computed(()=>visibleAssets(current.value,assets));
-export function dispatch(command){current.value=transition(current.value,command,assets)}
-let sequence=0;
-export async function investigate(symbol){
-  const requestId='lab-'+(++sequence);
-  dispatch({type:'start_investigation',symbol,requestId});
-  await nextTick();
-  if(current.value.investigation?.id!==requestId)return;
-  try{dispatch({type:'resolve_investigation',requestId})}
-  catch(error){if(current.value.investigation?.id===requestId)dispatch({type:'fail_investigation',requestId})}
+import { shallowRef, readonly, computed } from 'vue';
+import { initialState, transition, visibleAssets } from './protocol.js';
+import { fetchSnapshot, fetchInvestigation } from './data/market.js';
+
+const current = shallowRef(initialState());
+const assetsRef = shallowRef([]);
+
+export const state = readonly(current);
+export const assets = computed(() => assetsRef.value);
+export const visible = computed(() => visibleAssets(current.value, assetsRef.value));
+export const reference = computed(() => assetsRef.value.find(a => a.id === 'solana') || assetsRef.value[0] || null);
+
+export function dispatch(command) {
+  current.value = transition(current.value, command, assetsRef.value);
+}
+
+let timer = null;
+let refreshing = false;
+
+export async function refresh() {
+  if (refreshing) return;
+  refreshing = true;
+  try {
+    const snapshot = await fetchSnapshot();
+    assetsRef.value = Object.freeze(snapshot.assets.map(a => Object.freeze(a)));
+    dispatch({ type: 'apply_snapshot', fetchedAt: snapshot.fetchedAt });
+  } catch (error) {
+    dispatch({ type: 'market_error', error: error instanceof Error ? error.message : String(error) });
+  } finally {
+    refreshing = false;
+  }
+}
+
+export function start(intervalMs = 60_000) {
+  if (timer) return;
+  refresh();
+  timer = setInterval(refresh, intervalMs);
+}
+
+export function stop() {
+  clearInterval(timer);
+  timer = null;
+}
+
+let sequence = 0;
+
+/** Runs the analyst: host observations in, compiled document out. Numbers come from the observation, never from the model. */
+export async function investigate(symbol) {
+  const requestId = `run-${++sequence}`;
+  dispatch({ type: 'start_investigation', symbol, requestId });
+  try {
+    const result = await fetchInvestigation(symbol);
+    const market = result.observation?.market ?? {};
+    dispatch({
+      type: 'resolve_investigation',
+      requestId,
+      finding: {
+        symbol: result.document?.symbol ?? symbol,
+        name: symbol,
+        rvol: market.rvol,
+        price: market.price,
+        change24h: market.change24h,
+        liquidityUsd: market.liquidityUsd,
+        volumeLast24h: market.volumeLast24h,
+        volumeAvg7d: market.volumeAvg7d,
+        source: 'si:analyst',
+        fetchedAt: result.document?.fetchedAt ?? result.observation?.fetchedAt,
+        sources: result.observation?.sources ?? [],
+        document: result.document ?? null,
+        runId: result.runId ?? null,
+        usage: result.usage ?? null,
+      },
+    });
+  } catch (error) {
+    dispatch({ type: 'fail_investigation', requestId, error: error instanceof Error ? error.message : String(error) });
+  }
 }

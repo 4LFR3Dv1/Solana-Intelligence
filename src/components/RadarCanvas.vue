@@ -5,14 +5,14 @@
       class="radar-canvas"
       data-testid="radar-canvas"
       :data-focus="focusedSymbol || ''"
-      aria-label="Radar de mercado simulado"
+      aria-label="Live Solana market radar"
       @mousemove="handleMouseMove"
       @mouseleave="handleMouseLeave"
       @click="handleClick"
     ></canvas>
     
     <!-- HUDs Táticos Flutuantes -->
-    <div class="tactical-huds">
+    <div v-if="opportunities.length" class="tactical-huds">
       <!-- HUD Top Left: Top Ativos -->
       <div class="tactical-hud hud-top-left">
         <div class="hud-header">
@@ -24,6 +24,7 @@
             v-for="(asset, idx) in topAssets" 
             :key="asset.symbol"
             class="hud-item"
+            :data-xenos-anchor="'asset:' + asset.symbol"
           >
             <div class="hud-item-rank tech-value">{{ idx + 1 }}</div>
             <div class="hud-item-info">
@@ -33,9 +34,9 @@
             <div 
               class="hud-item-signal"
               :class="{
-                'signal-buy': asset.signal === 'BUY',
-                'signal-sell': asset.signal === 'SELL',
-                'signal-neutral': asset.signal === 'NEUTRAL'
+                'signal-buy': asset.signal === 'SURGE',
+                'signal-sell': asset.signal === 'QUIET',
+                'signal-neutral': asset.signal === 'NORMAL'
               }"
             >
               {{ asset.signal }}
@@ -56,15 +57,15 @@
             <span class="hud-stat-value tech-value tabular-nums">{{ opportunities.length }}</span>
           </div>
           <div class="hud-stat-row">
-            <span class="hud-stat-label tech-label">AVG INTENSITY (SIM)</span>
+            <span class="hud-stat-label tech-label">AVG INTENSITY</span>
             <span class="hud-stat-value tech-value tabular-nums">{{ averageScore }}</span>
           </div>
           <div class="hud-stat-row">
-            <span class="hud-stat-label tech-label">BUY SIGNALS</span>
+            <span class="hud-stat-label tech-label">SURGES</span>
             <span class="hud-stat-value tech-value tabular-nums text-terminal-green">{{ buyCount }}</span>
           </div>
           <div class="hud-stat-row">
-            <span class="hud-stat-label tech-label">SELL SIGNALS</span>
+            <span class="hud-stat-label tech-label">QUIET</span>
             <span class="hud-stat-value tech-value tabular-nums text-red-500">{{ sellCount }}</span>
           </div>
         </div>
@@ -91,7 +92,7 @@
       <!-- HUD Bottom Right: BTC Reference -->
       <div class="tactical-hud hud-bottom-right">
         <div class="hud-header">
-          <span class="hud-title tech-label">SOL REFERENCE (SIM)</span>
+          <span class="hud-title tech-label">SOL REFERENCE</span>
           <div class="hud-status-indicator"></div>
         </div>
         <div class="hud-content">
@@ -135,7 +136,7 @@
           <span class="tooltip-value tech-value tabular-nums">{{ hoveredBlip.score.toFixed(1) }}/10</span>
         </div>
         <div v-if="hoveredBlip.current_price" class="tooltip-row">
-          <span class="tech-label">PREÇO</span>
+          <span class="tech-label">PRICE</span>
           <span class="tooltip-value tech-value tabular-nums">${{ formatPrice(hoveredBlip.current_price) }}</span>
         </div>
         <div v-if="hoveredBlip.entry_price" class="tooltip-row">
@@ -155,15 +156,15 @@
         <!-- Sinais -->
         <div class="legend-group">
           <div class="legend-item-inline">
-            <div class="legend-color" style="background: #00ff00;"></div>
+            <div class="legend-color" style="background: #b7ff5f;"></div>
             <span class="legend-text">BUY</span>
           </div>
           <div class="legend-item-inline">
-            <div class="legend-color" style="background: #ff0000;"></div>
+            <div class="legend-color" style="background: #ff685f;"></div>
             <span class="legend-text">SELL</span>
           </div>
           <div class="legend-item-inline">
-            <div class="legend-color" style="background: #ffff00;"></div>
+            <div class="legend-color" style="background: #f6bd60;"></div>
             <span class="legend-text">NEUTRAL</span>
           </div>
         </div>
@@ -212,6 +213,8 @@
 
 <script setup>
 import { ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
+import { attentionFromBlips } from '../agent-presence.js'
+import { setPointAnchor } from '../rover.js'
 
 const props = defineProps({
   focusedSymbol: {type: String, default: null},
@@ -237,7 +240,7 @@ const props = defineProps({
   }
 })
 
-const emit = defineEmits(['blip-click'])
+const emit = defineEmits(['blip-click', 'focus-vector'])
 
 const containerRef = ref(null)
 const canvasRef = ref(null)
@@ -255,6 +258,25 @@ const centerX = computed(() => canvasSize.value / 2)
 const centerY = computed(() => canvasSize.value / 2)
 const maxRadius = computed(() => canvasSize.value / 2 - 40) // Margem para labels
 const minRadius = computed(() => Math.max(20, canvasSize.value * 0.05)) // Raio mínimo proporcional
+
+// Present actual normalized blip geometry to the Island, with asset identity to reject stale vectors.
+watch([blipPositions, () => props.focusedSymbol, centerX, centerY, maxRadius], () => {
+  emit('focus-vector', attentionFromBlips(blipPositions.value, props.focusedSymbol, { x: centerX.value, y: centerY.value }, maxRadius.value))
+}, { flush: 'post' })
+
+// Screen-space anchors so the agent body can travel to a blip.
+watch([blipPositions, canvasSize], () => {
+  const canvas = canvasRef.value
+  if (!canvas) return
+  const rect = canvas.getBoundingClientRect()
+  if (!rect.width || !rect.height) return
+  const scaleX = canvas.width / rect.width
+  const scaleY = canvas.height / rect.height
+  for (const point of blipPositions.value) {
+    const symbol = point.opportunity?.symbol
+    if (symbol) setPointAnchor(`asset:${symbol}`, { x: rect.left + point.x / scaleX, y: rect.top + point.y / scaleY })
+  }
+}, { flush: 'post' })
 
 // Calcular tamanho do canvas baseado no container
 const updateCanvasSize = () => {
@@ -437,11 +459,11 @@ const averageScore = computed(() => {
 })
 
 const buyCount = computed(() => {
-  return props.opportunities.filter(opp => opp.signal === 'BUY').length
+  return props.opportunities.filter(opp => opp.signal === 'SURGE').length
 })
 
 const sellCount = computed(() => {
-  return props.opportunities.filter(opp => opp.signal === 'SELL').length
+  return props.opportunities.filter(opp => opp.signal === 'QUIET').length
 })
 
 const marketRegime = computed(() => {
@@ -521,11 +543,9 @@ const drawRadar = () => {
   // Desenhar background com profundidade
   drawBackground(ctx, size)
   
-  // Desenhar círculos concêntricos (rings)
-  drawRings(ctx)
+  // Desenhar círculos concêntricos (rings)
   
-  // Desenhar linhas de referência (N, S, E, W)
-  drawReferenceLines(ctx)
+  // Desenhar linhas de referência (N, S, E, W)
   
   // Desenhar varredura (sempre ativa para parecer um radar real)
   if (props.loading) {
@@ -556,92 +576,30 @@ const drawRadar = () => {
 
 // Background verde esfumaçado com estética de radar (apenas dentro do círculo)
 const drawBackground = (ctx, size) => {
-  // Fundo preto sólido no container inteiro (fora do radar)
-  ctx.fillStyle = '#000000'
+  ctx.fillStyle = '#02070c'
   ctx.fillRect(0, 0, size, size)
-  
-  // Criar clipping path para desenhar apenas dentro do círculo do radar
+
   ctx.save()
   ctx.beginPath()
   ctx.arc(centerX.value, centerY.value, maxRadius.value, 0, Math.PI * 2)
-  ctx.clip() // Aplicar clipping - tudo depois disso só aparece dentro do círculo
-  
-  // Base verde escuro esfumaçado (apenas dentro do círculo)
-  ctx.fillStyle = '#001a0a' // Verde muito escuro (quase preto com toque verde)
-  ctx.fillRect(0, 0, size, size)
-  
-  // Gradiente radial esfumaçado (do centro para as bordas)
-  const bgGradient = ctx.createRadialGradient(
-    centerX.value,
-    centerY.value,
-    0,
-    centerX.value,
-    centerY.value,
-    maxRadius.value
+  ctx.clip()
+
+  const gradient = ctx.createRadialGradient(
+    centerX.value, centerY.value, 0,
+    centerX.value, centerY.value, maxRadius.value
   )
-  bgGradient.addColorStop(0, '#002a15') // Centro verde mais claro
-  bgGradient.addColorStop(0.3, '#001f0f')
-  bgGradient.addColorStop(0.6, '#001a0a')
-  bgGradient.addColorStop(1, '#000d05') // Bordas verde muito escuro
-  
-  // Aplicar gradiente com opacidade para efeito esfumaçado
-  ctx.globalAlpha = 0.7
-  ctx.fillStyle = bgGradient
+  gradient.addColorStop(0, '#07190e')
+  gradient.addColorStop(0.65, '#03100a')
+  gradient.addColorStop(1, '#020b06')
+
+  ctx.fillStyle = gradient
   ctx.fillRect(0, 0, size, size)
-  ctx.globalAlpha = 1.0
-  
-  // Grid de referência sutil (padrão de radar) - verde esfumaçado
-  ctx.strokeStyle = '#00ff8815' // Verde esfumaçado
-  ctx.lineWidth = 0.5
-  
-  // Linhas horizontais e verticais (grid) - apenas dentro do círculo
-  const gridSpacing = size / 8 // 8 linhas de grid
-  for (let i = 1; i < 8; i++) {
-    const pos = (size / 8) * i
-    
-    // Linha horizontal
-    ctx.beginPath()
-    ctx.moveTo(0, pos)
-    ctx.lineTo(size, pos)
-    ctx.stroke()
-    
-    // Linha vertical
-    ctx.beginPath()
-    ctx.moveTo(pos, 0)
-    ctx.lineTo(pos, size)
-    ctx.stroke()
-  }
-  
-  // Padrão de scanlines esfumaçado (efeito CRT/radar)
-  ctx.fillStyle = '#00ff8808' // Verde esfumaçado
-  for (let i = 0; i < size; i += 2) {
-    ctx.fillRect(0, i, size, 1)
-  }
-  
-  // Efeito de "fumaça" adicional - círculos concêntricos muito sutis
-  ctx.strokeStyle = '#00ff8805'
-  ctx.lineWidth = 0.5
-  for (let i = 1; i <= 6; i++) {
-    const radius = maxRadius.value * (i / 6)
-    ctx.beginPath()
-    ctx.arc(centerX.value, centerY.value, radius, 0, Math.PI * 2)
-    ctx.stroke()
-  }
-  
-  // Restaurar contexto (remover clipping)
   ctx.restore()
-  
-  // Anel externo esfumaçado (borda do radar) - desenhar depois do clipping
-  ctx.strokeStyle = '#00ff8820'
-  ctx.lineWidth = 1.5
-  ctx.beginPath()
-  ctx.arc(centerX.value, centerY.value, maxRadius.value, 0, Math.PI * 2)
-  ctx.stroke()
 }
 
 const drawRings = (ctx) => {
   // Visual Terminal Institucional: mais sutil
-  ctx.strokeStyle = '#00ff0015' // Mais sutil
+  ctx.strokeStyle = '#b7ff5f15' // Mais sutil
   ctx.lineWidth = 0.5 // Mais fino
   
   // 4 rings (dividir o espaço entre minRadius e maxRadius)
@@ -656,7 +614,7 @@ const drawRings = (ctx) => {
 
 const drawReferenceLines = (ctx) => {
   // Eixos reforçados para melhor orientação
-  ctx.strokeStyle = '#00ff0020' // Reforçado (era #00ff0008)
+  ctx.strokeStyle = '#b7ff5f20' // Reforçado (era #b7ff5f08)
   ctx.lineWidth = 1 // Reforçado (era 0.5)
   
   // Linhas N, S, E, W
@@ -679,9 +637,9 @@ const drawReferenceLines = (ctx) => {
     ctx.stroke()
     
     // Label com tipografia técnica
-    ctx.fillStyle = '#00ff0060' // Reforçado (era #00ff0040)
+    ctx.fillStyle = '#b7ff5f60' // Reforçado (era #b7ff5f40)
     const fontSize = Math.max(11, canvasSize.value * 0.018) // Ligeiramente maior
-    ctx.font = `bold ${fontSize}px 'JetBrains Mono', monospace`
+    ctx.font = `bold ${fontSize}px var(--font-mono)`
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
     const labelOffset = Math.max(12, canvasSize.value * 0.02)
@@ -701,12 +659,12 @@ const drawSweep = (ctx, angle) => {
     centerX.value + maxRadius.value * Math.cos(rad),
     centerY.value + maxRadius.value * Math.sin(rad)
   )
-  gradient.addColorStop(0, '#00ff0080')
-  gradient.addColorStop(1, '#00ff0000')
+  gradient.addColorStop(0, '#b7ff5f80')
+  gradient.addColorStop(1, '#b7ff5f00')
   
   // Efeito de Bloom na linha de varredura
   ctx.shadowBlur = 8
-  ctx.shadowColor = '#00ff8880' // Bloom verde neon
+  ctx.shadowColor = 'var(--dim)' // Bloom verde neon
   
   ctx.strokeStyle = gradient
   ctx.lineWidth = 2
@@ -723,8 +681,8 @@ const drawSweep = (ctx, angle) => {
   
   // Círculo no final da varredura (com bloom)
   ctx.shadowBlur = 6
-  ctx.shadowColor = '#00ff8880'
-  ctx.fillStyle = '#00ff00'
+  ctx.shadowColor = 'var(--dim)'
+  ctx.fillStyle = '#b7ff5f'
   ctx.beginPath()
   ctx.arc(
     centerX.value + maxRadius.value * Math.cos(rad),
@@ -748,13 +706,13 @@ const drawLoadingSweep = (ctx) => {
     centerX.value + maxRadius.value * Math.cos(rad),
     centerY.value + maxRadius.value * Math.sin(rad)
   )
-  gradient.addColorStop(0, '#00ff00') // Mais intenso no centro
-  gradient.addColorStop(0.5, '#00ff0080')
-  gradient.addColorStop(1, '#00ff0000')
+  gradient.addColorStop(0, '#b7ff5f') // Mais intenso no centro
+  gradient.addColorStop(0.5, '#b7ff5f80')
+  gradient.addColorStop(1, '#b7ff5f00')
   
   // Efeito de Bloom na linha de varredura (loading)
   ctx.shadowBlur = 12
-  ctx.shadowColor = '#00ff8880' // Bloom verde neon intenso
+  ctx.shadowColor = 'var(--dim)' // Bloom verde neon intenso
   
   // Linha principal de varredura (mais espessa)
   ctx.strokeStyle = gradient
@@ -772,7 +730,7 @@ const drawLoadingSweep = (ctx) => {
   
   // Arco de varredura (mostra área sendo varrida)
   const sweepArcWidth = 30 // Largura do arco em graus
-  ctx.strokeStyle = '#00ff0030'
+  ctx.strokeStyle = '#b7ff5f30'
   ctx.lineWidth = 1
   ctx.beginPath()
   ctx.arc(
@@ -786,7 +744,7 @@ const drawLoadingSweep = (ctx) => {
   
   // Círculo brilhante no final da varredura (com bloom)
   ctx.shadowBlur = 10
-  ctx.shadowColor = '#00ff8880'
+  ctx.shadowColor = 'var(--dim)'
   const glowGradient = ctx.createRadialGradient(
     centerX.value + maxRadius.value * Math.cos(rad),
     centerY.value + maxRadius.value * Math.sin(rad),
@@ -795,9 +753,9 @@ const drawLoadingSweep = (ctx) => {
     centerY.value + maxRadius.value * Math.sin(rad),
     8
   )
-  glowGradient.addColorStop(0, '#00ff00')
-  glowGradient.addColorStop(0.5, '#00ff0080')
-  glowGradient.addColorStop(1, '#00ff0000')
+  glowGradient.addColorStop(0, '#b7ff5f')
+  glowGradient.addColorStop(0.5, '#b7ff5f80')
+  glowGradient.addColorStop(1, '#b7ff5f00')
   
   ctx.fillStyle = glowGradient
   ctx.beginPath()
@@ -811,7 +769,7 @@ const drawLoadingSweep = (ctx) => {
   ctx.fill()
   
   // Círculo sólido no centro do glow
-  ctx.fillStyle = '#00ff00'
+  ctx.fillStyle = '#b7ff5f'
   ctx.beginPath()
   ctx.arc(
     centerX.value + maxRadius.value * Math.cos(rad),
@@ -828,9 +786,9 @@ const drawLoadingSweep = (ctx) => {
 
 // Texto de loading sutil no centro
 const drawLoadingText = (ctx) => {
-  ctx.fillStyle = '#00ff0060' // Sutil
+  ctx.fillStyle = '#b7ff5f60' // Sutil
   const fontSize = Math.max(12, canvasSize.value * 0.02)
-  ctx.font = `${fontSize}px 'JetBrains Mono', monospace`
+  ctx.font = `${fontSize}px var(--font-mono)`
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
   ctx.fillText('SCANNING...', centerX.value, centerY.value)
@@ -847,13 +805,13 @@ const drawIdleSweep = (ctx) => {
     centerX.value + maxRadius.value * Math.cos(rad),
     centerY.value + maxRadius.value * Math.sin(rad)
   )
-  gradient.addColorStop(0, '#00ff0040') // Mais sutil que loading
-  gradient.addColorStop(0.7, '#00ff0020')
-  gradient.addColorStop(1, '#00ff0000')
+  gradient.addColorStop(0, '#b7ff5f40') // Mais sutil que loading
+  gradient.addColorStop(0.7, '#b7ff5f20')
+  gradient.addColorStop(1, '#b7ff5f00')
   
   // Efeito de Bloom sutil na varredura idle
   ctx.shadowBlur = 6
-  ctx.shadowColor = '#00ff8840' // Bloom mais sutil
+  ctx.shadowColor = 'var(--signal)40' // Bloom mais sutil
   
   // Linha de varredura (mais fina que loading)
   ctx.strokeStyle = gradient
@@ -871,7 +829,7 @@ const drawIdleSweep = (ctx) => {
   
   // Arco de varredura sutil (área varrida)
   const sweepArcWidth = 20 // Largura menor que loading
-  ctx.strokeStyle = '#00ff0010' // Muito sutil
+  ctx.strokeStyle = '#b7ff5f10' // Muito sutil
   ctx.lineWidth = 0.5
   ctx.beginPath()
   ctx.arc(
@@ -885,8 +843,8 @@ const drawIdleSweep = (ctx) => {
   
   // Círculo pequeno no final da varredura (com bloom sutil)
   ctx.shadowBlur = 4
-  ctx.shadowColor = '#00ff8840'
-  ctx.fillStyle = '#00ff0040'
+  ctx.shadowColor = 'var(--signal)40'
+  ctx.fillStyle = '#b7ff5f40'
   ctx.beginPath()
   ctx.arc(
     centerX.value + maxRadius.value * Math.cos(rad),
@@ -946,14 +904,14 @@ const drawBlips = (ctx) => {
     const isFocused = props.focusedSymbol === opp.symbol
     
     // Cor baseado no sinal
-    let color = '#ffff00' // NEUTRAL (amarelo)
-    let shadowColor = '#ffff0080' // Cor do bloom para neutral
+    let color = '#f6bd60' // NEUTRAL (amarelo)
+    let shadowColor = '#f6bd6080' // Cor do bloom para neutral
     if (opp.signal === 'BUY') {
-      color = '#00ff00' // Verde
-      shadowColor = '#00ff8880' // Bloom verde neon
+      color = '#b7ff5f' // Verde
+      shadowColor = 'var(--dim)' // Bloom verde neon
     } else if (opp.signal === 'SELL') {
-      color = '#ff0000' // Vermelho
-      shadowColor = '#ff444480' // Bloom vermelho
+      color = '#ff685f' // Vermelho
+      shadowColor = '#ff685f80' // Bloom vermelho
     }
     
     // Tamanho do blip
@@ -981,7 +939,7 @@ const drawBlips = (ctx) => {
     if (isHovered || isFocused) {
       ctx.shadowBlur = 8
       ctx.shadowColor = shadowColor
-      ctx.strokeStyle = isFocused ? '#79ffe2' : color
+      ctx.strokeStyle = isFocused ? '#eaf2ef' : color
       ctx.lineWidth = 1.5
       ctx.beginPath()
       ctx.arc(blip.x, blip.y, size + 5, 0, Math.PI * 2)
@@ -993,7 +951,7 @@ const drawBlips = (ctx) => {
     ctx.fillStyle = '#ffffff'
     const symbolFontSize = Math.max(9, canvasSize.value * 0.015)
     // Forçar JetBrains Mono com fallback
-    ctx.font = `bold ${symbolFontSize}px 'JetBrains Mono', 'Courier New', monospace`
+    ctx.font = `bold ${symbolFontSize}px 'IBM Plex Mono', 'Courier New', monospace`
     ctx.textAlign = 'center'
     ctx.textBaseline = 'top'
     const labelOffset = Math.max(3, canvasSize.value * 0.005)
@@ -1004,9 +962,9 @@ const drawBlips = (ctx) => {
     )
     
     // Score pequeno abaixo do símbolo (JetBrains Mono)
-    ctx.fillStyle = '#00ff0070'
+    ctx.fillStyle = '#b7ff5f70'
     const scoreFontSize = Math.max(7, canvasSize.value * 0.012)
-    ctx.font = `${scoreFontSize}px 'JetBrains Mono', 'Courier New', monospace`
+    ctx.font = `${scoreFontSize}px 'IBM Plex Mono', 'Courier New', monospace`
     const scoreOffset = Math.max(12, canvasSize.value * 0.02)
     ctx.fillText(
       opp.score?.toFixed(1) || '0.0',
@@ -1018,7 +976,7 @@ const drawBlips = (ctx) => {
 
 const drawCenter = (ctx) => {
   // Círculo central (melhor oportunidade)
-  ctx.strokeStyle = '#00ff00'
+  ctx.strokeStyle = '#b7ff5f'
   ctx.lineWidth = 2
   ctx.setLineDash([5, 5])
   ctx.beginPath()
@@ -1027,7 +985,7 @@ const drawCenter = (ctx) => {
   ctx.setLineDash([])
   
   // Ponto central
-  ctx.fillStyle = '#00ff00'
+  ctx.fillStyle = '#b7ff5f'
   ctx.beginPath()
   ctx.arc(centerX.value, centerY.value, 3, 0, Math.PI * 2)
   ctx.fill()
@@ -1036,13 +994,13 @@ const drawCenter = (ctx) => {
   if (blipPositions.value.length > 0) {
     const best = blipPositions.value[0]
     if (best.distance <= minRadius.value + 10) {
-      ctx.fillStyle = '#00ff00'
+      ctx.fillStyle = '#b7ff5f'
       const bestFontSize = Math.max(11, canvasSize.value * 0.018)
-      ctx.font = `bold ${bestFontSize}px 'JetBrains Mono', monospace`
+      ctx.font = `bold ${bestFontSize}px var(--font-mono)`
       ctx.textAlign = 'center'
       ctx.textBaseline = 'bottom'
       const bestOffset = Math.max(5, canvasSize.value * 0.008)
-      ctx.fillText('FOCUS (SIM)', centerX.value, centerY.value - minRadius.value - bestOffset)
+      ctx.fillText('FOCUS', centerX.value, centerY.value - minRadius.value - bestOffset)
     }
   }
 }
@@ -1221,7 +1179,7 @@ defineExpose({
   display: flex;
   justify-content: center;
   align-items: center;
-  background: #000000; /* Fundo preto sólido - sem gradiente */
+  background: #02070c; /* Fundo preto sólido - sem gradiente */
   border-radius: 8px;
   padding: 8px; /* Padding mínimo */
   overflow: hidden; /* Evitar scroll */
@@ -1257,14 +1215,14 @@ defineExpose({
 .radar-tooltip {
   position: fixed;
   background: rgba(10, 10, 10, 0.98);
-  border: 1px solid #00ff00;
+  border: 1px solid #b7ff5f;
   border-radius: 4px;
   padding: 10px 14px;
   pointer-events: none;
   z-index: 1000;
   min-width: 220px;
-  box-shadow: 0 0 20px rgba(0, 255, 0, 0.3);
-  font-family: 'JetBrains Mono', monospace;
+  box-shadow: 0 0 20px rgba(183, 255, 95, 0.3);
+  font-family: var(--font-mono);
 }
 
 .tooltip-header {
@@ -1273,12 +1231,12 @@ defineExpose({
   align-items: center;
   margin-bottom: 6px;
   padding-bottom: 6px;
-  border-bottom: 1px solid #00ff0030;
+  border-bottom: 1px solid #b7ff5f30;
 }
 
 .tooltip-symbol {
   font-weight: 600;
-  color: #00ff00;
+  color: #b7ff5f;
   font-size: 14px;
   letter-spacing: 0.05em;
 }
@@ -1293,18 +1251,18 @@ defineExpose({
 }
 
 .signal-buy {
-  background: #00ff0020;
-  color: #00ff00;
+  background: #b7ff5f20;
+  color: #b7ff5f;
 }
 
 .signal-sell {
-  background: #ff000020;
-  color: #ff0000;
+  background: #ff685f20;
+  color: #ff685f;
 }
 
 .signal-neutral {
-  background: #ffff0020;
-  color: #ffff00;
+  background: #f6bd6020;
+  color: #f6bd60;
 }
 
 .tooltip-content {
@@ -1322,7 +1280,7 @@ defineExpose({
 }
 
 .tooltip-value {
-  color: #00ff00;
+  color: #b7ff5f;
   font-weight: 600;
 }
 
@@ -1333,7 +1291,7 @@ defineExpose({
   left: 50%;
   transform: translateX(-50%);
   background: rgba(0, 0, 0, 0.85);
-  border: 1px solid #00ff0030;
+  border: 1px solid #b7ff5f30;
   border-radius: 4px;
   padding: 8px 16px;
   pointer-events: none;
@@ -1365,7 +1323,7 @@ defineExpose({
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  border: 1px solid #00ff0030;
+  border: 1px solid #b7ff5f30;
   flex-shrink: 0;
 }
 
@@ -1373,32 +1331,32 @@ defineExpose({
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  border: 1px solid #00ff0030;
+  border: 1px solid #b7ff5f30;
   background: transparent;
   flex-shrink: 0;
 }
 
 .ring-1 {
-  border-color: #00ff00;
+  border-color: #b7ff5f;
 }
 
 .ring-2 {
-  border-color: #00ff0070;
+  border-color: #b7ff5f70;
 }
 
 .ring-3 {
-  border-color: #00ff0040;
+  border-color: #b7ff5f40;
 }
 
 .ring-4 {
-  border-color: #00ff0020;
+  border-color: #b7ff5f20;
 }
 
 .legend-center {
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  border: 1.5px dashed #00ff00;
+  border: 1.5px dashed #b7ff5f;
   background: transparent;
   flex-shrink: 0;
 }
@@ -1406,7 +1364,7 @@ defineExpose({
 .legend-sweep {
   width: 12px;
   height: 2px;
-  background: #00ff00;
+  background: #b7ff5f;
   position: relative;
   flex-shrink: 0;
 }
@@ -1419,13 +1377,13 @@ defineExpose({
   width: 4px;
   height: 4px;
   border-radius: 50%;
-  background: #00ff00;
+  background: #b7ff5f;
 }
 
 .legend-text {
-  color: #00ff0070;
+  color: #b7ff5f70;
   font-size: 9px;
-  font-family: 'JetBrains Mono', monospace;
+  font-family: var(--font-mono);
   text-transform: uppercase;
   letter-spacing: 0.05em;
   white-space: nowrap;
@@ -1434,7 +1392,7 @@ defineExpose({
 .legend-separator {
   width: 1px;
   height: 20px;
-  background: #00ff0020;
+  background: #b7ff5f20;
   flex-shrink: 0;
 }
 
@@ -1471,16 +1429,16 @@ defineExpose({
 
 .tactical-hud {
   position: absolute;
-  background: rgba(0, 26, 10, 0.85); /* Verde esfumaçado */
-  backdrop-filter: blur(8px);
-  border: 1px solid #00ff8830;
-  border-radius: 6px;
+  background: var(--panel);
+  backdrop-filter: blur(10px);
+  border: 1px solid var(--line);
+  border-radius: 2px;
   padding: 10px 12px;
   min-width: 180px;
   max-width: 220px;
-  box-shadow: 0 0 15px rgba(0, 255, 136, 0.2);
+  box-shadow: var(--depth-panel);
   pointer-events: auto;
-  font-family: 'JetBrains Mono', monospace;
+  font-family: var(--font-mono);
 }
 
 .tactical-hud::before {
@@ -1490,7 +1448,7 @@ defineExpose({
   left: 0;
   right: 0;
   bottom: 0;
-  background: radial-gradient(circle at center, rgba(0, 255, 136, 0.05) 0%, transparent 70%);
+  background: radial-gradient(circle at center, rgba(139, 182, 107, 0.05) 0%, transparent 70%);
   border-radius: 6px;
   pointer-events: none;
 }
@@ -1521,12 +1479,12 @@ defineExpose({
   align-items: center;
   margin-bottom: 8px;
   padding-bottom: 6px;
-  border-bottom: 1px solid #00ff8820;
+  border-bottom: 1px solid var(--line);
 }
 
 .hud-title {
   font-size: 9px;
-  color: #00ff8870;
+  color: var(--muted);
   text-transform: uppercase;
   letter-spacing: 0.1em;
   font-weight: 600;
@@ -1536,8 +1494,8 @@ defineExpose({
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #00ff88;
-  box-shadow: 0 0 8px rgba(0, 255, 136, 0.6);
+  background: var(--signal);
+  box-shadow: 0 0 8px rgba(139, 182, 107, 0.6);
   animation: pulse-hud 2s ease-in-out infinite;
 }
 
@@ -1564,7 +1522,7 @@ defineExpose({
   align-items: center;
   gap: 8px;
   padding: 4px 0;
-  border-bottom: 1px solid #00ff8808;
+  border-bottom: 1px solid rgba(156,181,166,.08);
 }
 
 .hud-item:last-child {
@@ -1573,7 +1531,7 @@ defineExpose({
 
 .hud-item-rank {
   font-size: 10px;
-  color: #00ff8880;
+  color: var(--dim);
   font-weight: 600;
   min-width: 16px;
 }
@@ -1587,14 +1545,14 @@ defineExpose({
 
 .hud-item-symbol {
   font-size: 11px;
-  color: #00ff88;
+  color: var(--signal);
   font-weight: 600;
   letter-spacing: 0.05em;
 }
 
 .hud-item-score {
   font-size: 10px;
-  color: #00ff8870;
+  color: var(--muted);
 }
 
 .hud-item-signal {
@@ -1607,18 +1565,18 @@ defineExpose({
 }
 
 .hud-item-signal.signal-buy {
-  background: #00ff8820;
-  color: #00ff88;
+  background: var(--line);
+  color: var(--signal);
 }
 
 .hud-item-signal.signal-sell {
-  background: #ff444420;
-  color: #ff4444;
+  background: #ff685f20;
+  color: #ff685f;
 }
 
 .hud-item-signal.signal-neutral {
-  background: #ffff0020;
-  color: #ffff00;
+  background: #f6bd6020;
+  color: #f6bd60;
 }
 
 /* HUD Stats */
@@ -1627,7 +1585,7 @@ defineExpose({
   justify-content: space-between;
   align-items: center;
   padding: 3px 0;
-  border-bottom: 1px solid #00ff8808;
+  border-bottom: 1px solid rgba(156,181,166,.08);
 }
 
 .hud-stat-row:last-child {
@@ -1636,14 +1594,14 @@ defineExpose({
 
 .hud-stat-label {
   font-size: 9px;
-  color: #00ff8860;
+  color: var(--muted);
   text-transform: uppercase;
   letter-spacing: 0.05em;
 }
 
 .hud-stat-value {
   font-size: 11px;
-  color: #00ff88;
+  color: var(--signal);
   font-weight: 600;
 }
 
@@ -1651,12 +1609,12 @@ defineExpose({
 .hud-regime {
   margin-bottom: 8px;
   padding-bottom: 8px;
-  border-bottom: 1px solid #00ff8820;
+  border-bottom: 1px solid var(--line);
 }
 
 .hud-regime-value {
   font-size: 14px;
-  color: #00ff88;
+  color: var(--signal);
   font-weight: 700;
   letter-spacing: 0.1em;
   margin-bottom: 4px;
@@ -1665,7 +1623,7 @@ defineExpose({
 
 .hud-regime-desc {
   font-size: 9px;
-  color: #00ff8870;
+  color: var(--muted);
   line-height: 1.3;
 }
 
@@ -1677,21 +1635,21 @@ defineExpose({
 
 .hud-volatility-label {
   font-size: 9px;
-  color: #00ff8860;
+  color: var(--muted);
   text-transform: uppercase;
   letter-spacing: 0.05em;
 }
 
 .hud-volatility-value {
   font-size: 11px;
-  color: #00ff88;
+  color: var(--signal);
   font-weight: 600;
 }
 
 /* HUD BTC */
 .hud-btc-price {
   font-size: 16px;
-  color: #00ff88;
+  color: var(--signal);
   font-weight: 700;
   margin-bottom: 4px;
   letter-spacing: 0.05em;
@@ -1706,11 +1664,11 @@ defineExpose({
 
 .hud-btc-status {
   font-size: 9px;
-  color: #00ff8870;
+  color: var(--muted);
   text-transform: uppercase;
   letter-spacing: 0.1em;
   padding-top: 6px;
-  border-top: 1px solid #00ff8808;
+  border-top: 1px solid rgba(156,181,166,.08);
 }
 
 /* Responsividade para HUDs */
