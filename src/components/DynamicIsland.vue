@@ -45,15 +45,21 @@
               <p v-if="message.document.hypothesis && !message.document.blocks.some(block => block.type === 'text')" class="msg-text">{{ message.document.hypothesis }}</p>
               <template v-for="block in message.document.blocks" :key="block.id">
                 <p v-if="block.type === 'text'" class="msg-text">{{ block.content }}</p>
-                <span v-else-if="block.type === 'metric'" class="chip">{{ block.label }} {{ formatBlock(block) }}</span>
+                <span v-else-if="block.type === 'metric'" class="chip" :title="sourceLabel(block)">{{ block.label }} {{ formatBlock(block) }}</span>
               </template>
+              <div v-if="message.runId || message.trace?.length" class="msg-run">
+                <span v-if="message.trace?.length">{{ message.trace.length }} calls · {{ messageTraceMs(message) }} ms</span>
+                <span v-if="message.news?.length">{{ message.news.length }} headlines</span>
+                <span v-if="message.model">{{ shortModel(message.model) }}</span>
+                <span v-if="message.runId">{{ message.runId }}</span>
+              </div>
               <p v-if="message.delivery" class="msg-delivery">
                 {{ deliveryText(message.delivery) }}
                 <a v-if="message.delivery.botUsername" :href="`https://t.me/${message.delivery.botUsername}`" target="_blank" rel="noreferrer">Connect Telegram</a>
               </p>
             </template>
           </div>
-          <div v-if="sending" class="msg agent thinking">Xenos is reading the market…</div>
+          <div v-if="sending" class="msg agent thinking">Xenos is reading {{ pending?.symbol ?? 'the market' }}…</div>
         </div>
 
         <form class="island-composer" @submit.prevent="submit" @click="focusComposer">
@@ -78,7 +84,7 @@
 <script setup>
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue';
 import { derivePresence } from '../agent-presence.js';
-import { messages, sending, send } from '../conversation.js';
+import { messages, sending, pending, send } from '../conversation.js';
 import { bumpLayout } from '../rover.js';
 
 const props = defineProps({
@@ -144,6 +150,9 @@ function resizeInput() {
   element.style.height = 'auto';
   element.style.height = `${Math.min(96, Math.max(52, element.scrollHeight))}px`;
 }
+const messageTraceMs = message => (message.trace ?? []).reduce((sum, call) => sum + (Number(call.ms) || 0), 0);
+const shortModel = value => value ? String(value).split('/').pop() : '';
+const sourceLabel = block => [block.source, block.source_ref].filter(Boolean).join(' · ');
 function deliveryText(delivery) {
   if (!delivery) return '';
   if (delivery.configured === false) return 'Telegram is not configured.';
@@ -214,6 +223,9 @@ onUnmounted(() => clearTimeout(timer));
 .xenos-socket.at-expanded{top:12px;transform:none;left:12px}
 .island-away{margin-left:auto;color:var(--signal);font-size:.5rem;letter-spacing:.14em;text-transform:uppercase}
 .msg-auto{display:inline-block;margin-bottom:4px;color:var(--signal);font-size:.48rem;letter-spacing:.16em;text-transform:uppercase}
+.msg-run{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px;padding-top:5px;border-top:1px solid var(--line);font-size:.48rem;letter-spacing:.05em;color:var(--dim)}
+.msg-run span{white-space:nowrap}
+.msg-run span:first-child{color:var(--signal-soft)}
 .msg-delivery{margin:6px 0 0;color:var(--dim);font-size:.5rem;letter-spacing:.06em}
 .msg-delivery a{margin-left:6px;color:var(--brand-accent);text-decoration:none;border-bottom:1px solid var(--line-hot)}
 

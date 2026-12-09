@@ -1,11 +1,41 @@
-import { shallowRef } from 'vue';
+import { shallowRef, watch } from 'vue';
 import { fetchChat } from './data/market.js';
 import { assets as assetsRef, state, dispatch } from './state.js';
 import { resolveAssetSymbol } from './symbols.js';
 
-export const messages = shallowRef([]);
+const STORAGE_KEY = 'si:chat:v1';
+
+function loadHistory() {
+  if (typeof localStorage === 'undefined') return [];
+  try {
+    const list = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+    return Array.isArray(list)
+      ? list.filter(item => item && (item.role === 'user' || item.role === 'agent')).slice(-12)
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+export const messages = shallowRef(loadHistory());
 export const sending = shallowRef(false);
-let sequence = 0;
+export const pending = shallowRef(null);
+let sequence = messages.value.length;
+
+watch(messages, () => {
+  if (typeof localStorage === 'undefined') return;
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(messages.value.slice(-12)));
+  } catch { /* storage is a convenience, not the source of truth */ }
+});
+
+export function clearConversation() {
+  messages.value = [];
+  sequence = 0;
+  if (typeof localStorage !== 'undefined') {
+    try { localStorage.removeItem(STORAGE_KEY); } catch { /* ignore */ }
+  }
+}
 
 /** Same rule as the server: a named symbol or asset name wins, then focus, then the first asset. */
 export function resolveSymbol(message, fallback = null) {
@@ -39,10 +69,15 @@ export const findingFrom = (result, symbol) => {
 export async function send(text) {
   const message = String(text || '').trim();
   if (!message || sending.value) return;
+  if (message.toLowerCase() === '/clear') {
+    clearConversation();
+    return;
+  }
   const symbol = resolveSymbol(message, state.value.focus);
   const requestId = `chat-${++sequence}`;
 
   messages.value = [...messages.value, { id: `u${sequence}`, role: 'user', text: message }];
+  pending.value = { symbol, message };
   sending.value = true;
   dispatch({ type: 'start_investigation', symbol, requestId });
 
@@ -51,8 +86,13 @@ export async function send(text) {
     messages.value = [...messages.value, {
       id: `a${sequence}`,
       role: 'agent',
+      symbol: result.document?.symbol ?? symbol,
       runId: result.runId,
       document: result.document,
+      trace: result.observation?.trace ?? [],
+      news: result.observation?.news ?? [],
+      model: result.model ?? null,
+      usage: result.usage ?? null,
     }];
     try { dispatch({ type: 'resolve_investigation', requestId, finding: findingFrom(result, symbol) }); }
     catch { /* the answer is valid; a stale state command must not fail the chat */ }
@@ -68,5 +108,6 @@ export async function send(text) {
     dispatch({ type: 'fail_investigation', requestId, error: error instanceof Error ? error.message : String(error) });
   } finally {
     sending.value = false;
+    pending.value = null;
   }
 }

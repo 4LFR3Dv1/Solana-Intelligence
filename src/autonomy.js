@@ -55,6 +55,10 @@ function applyMission(mission) {
       auto: true,
       runId: mission.runId,
       document: mission.document,
+      trace: mission.observation?.trace ?? [],
+      news: mission.observation?.news ?? [],
+      model: mission.model ?? null,
+      usage: mission.usage ?? null,
       delivery: mission.telegram,
     });
     if (mission.phase === 'dialogue') {
