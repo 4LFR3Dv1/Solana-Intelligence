@@ -70,6 +70,7 @@ function spark(asset) {
 
 <style scoped>
 .watchlist{grid-row:2;grid-column:1;display:flex;flex-direction:column;min-height:0;border-right:1px solid var(--line);background:var(--panel);backdrop-filter:blur(10px)}
+@media(max-width:900px){.watchlist{display:none}}
 .watchlist header{display:flex;align-items:baseline;justify-content:space-between;padding:12px 14px;border-bottom:1px solid var(--line);font-size:.55rem;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
 .watchlist header small{color:var(--dim);font-size:.5rem}
 ol{list-style:none;margin:0;padding:0;overflow-y:auto;min-height:0}

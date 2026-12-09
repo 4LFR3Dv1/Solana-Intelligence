@@ -385,8 +385,8 @@
             <p class="sources">{{ finding.source }} · {{ finding.runId }}</p>
           </template>
           <div v-else class="empty-block">
-            <p class="empty-title">No agent evidence yet</p>
-            <p class="empty">Ask Xenos in the island to investigate {{ symbol }}. The compiled finding appears here with its metrics and run receipt.</p>
+            <p class="empty-title">No live finding in this session</p>
+            <p class="empty">Ask Xenos in the island about {{ symbol }}. Completed runs stay in the journal.</p>
           </div>
           <template v-if="runs.length">
             <h3 class="pane-title">Journal</h3>

@@ -1,125 +1,325 @@
 import { chromium } from 'playwright';
 import { spawn } from 'node:child_process';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, stat, writeFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 
-const evidence = { revision: process.env.GITHUB_SHA ?? 'local', source: 'coingecko-pro-api', checks: [], errors: [], externalRequests: [] };
+const evidence = {
+  revision: process.env.GITHUB_SHA ?? 'local',
+  source: 'coingecko-pro-api',
+  checks: [],
+  errors: [],
+  externalRequests: [],
+  api: {},
+};
 const record = (name, detail = {}) => evidence.checks.push({ name, ...detail });
 const origin = 'http://127.0.0.1:4173';
+const offlineAllowed = process.env.SI_VISUAL_OFFLINE === '1';
 
 await mkdir('evidence', { recursive: true });
-const server = spawn(process.execPath, ['node_modules/vite/bin/vite.js', 'preview', '--host', '127.0.0.1', '--port', '4173', '--strictPort'], { stdio: 'inherit' });
+const dist = await stat('dist/index.html').catch(() => null);
+if (!dist) throw Error('dist/index.html missing — run npm run build first');
+
+const server = spawn(
+  process.execPath,
+  ['node_modules/vite/bin/vite.js', 'preview', '--host', '127.0.0.1', '--port', '4173', '--strictPort'],
+  { stdio: 'inherit' },
+);
 let browser;
 
+async function instrument(page, bucket) {
+  page.on('pageerror', error => evidence.errors.push(error.message));
+  page.on('request', request => {
+    const url = new URL(request.url());
+    if (url.origin === origin && url.pathname.startsWith('/api/')) bucket.push(url.pathname);
+  });
+  await page.route('**/*', async route => {
+    const url = route.request().url();
+    if (url.startsWith(`${origin}/`) || url.startsWith('data:') || url.startsWith('blob:')) {
+      return route.continue();
+    }
+    evidence.externalRequests.push(url);
+    await route.abort();
+  });
+}
+
 try {
+  let health = null;
   for (let i = 0; i < 60; i++) {
-    try { if ((await fetch(`${origin}/api/health`)).ok) break; } catch {}
+    try {
+      const response = await fetch(`${origin}/api/health`);
+      if (response.ok) {
+        health = await response.json();
+        break;
+      }
+    } catch {}
     if (i === 59) throw Error('preview unavailable');
-    await new Promise(r => setTimeout(r, 250));
+    await new Promise(resolve => setTimeout(resolve, 250));
   }
-
-  browser = await chromium.launch({ headless: true, ...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE } : {}) });
-  async function instrument(page) {
-    page.on('pageerror', e => evidence.errors.push(e.message));
-    await page.route('**/*', async route => {
-      const url = route.request().url();
-      if (url.startsWith(origin + '/')) await route.continue();
-      else { evidence.externalRequests.push(url); await route.abort(); }
-    });
+  evidence.health = health;
+  const live = health?.ok === true;
+  if (!live && !offlineAllowed) {
+    throw Error(`CoinGecko is not configured: ${JSON.stringify(health)}`);
   }
+  if (!live) record('live market skipped', { reason: 'SI_VISUAL_OFFLINE=1', health });
 
-  const page = await browser.newPage({ viewport: { width: 1440, height: 920 }, deviceScaleFactor: 1 });
-  await instrument(page);
-  await page.goto(origin);
+  browser = await chromium.launch({
+    headless: true,
+    ...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE } : {}),
+  });
 
-  const canvas = page.getByTestId('radar-canvas');
-  const island = page.getByTestId('living-island');
-  const context = page.getByTestId('market-context');
+  const apiPaths = [];
+  const page = await browser.newPage({ viewport: { width: 1600, height: 950 }, deviceScaleFactor: 1 });
+  await instrument(page, apiPaths);
+  await page.goto(origin, { waitUntil: 'domcontentloaded' });
 
+  const canvas = page.locator('[data-testid="market-map"] canvas');
   await canvas.waitFor({ timeout: 30000 });
-  await page.waitForFunction(() => document.querySelector('canvas')?.width >= 300);
-  await page.waitForFunction(() => /Market · 7 assets/.test(document.querySelector('[data-testid="market-context"]')?.textContent ?? ''), null, { timeout: 30000 });
-  record('live snapshot rendered', { island: (await island.innerText()).replace(/\s+/g, ' ').trim().slice(0, 140) });
+  await page.waitForFunction(() => {
+    const element = document.querySelector('[data-testid="market-map"] canvas');
+    return element instanceof HTMLCanvasElement && element.width >= 300 && element.height >= 300;
+  }, null, { timeout: 30000 });
 
-  const b = await canvas.boundingBox();
-  const left = await page.locator('.hud-top-left').boundingBox();
-  const right = await page.locator('.hud-top-right').boundingBox();
-  assert.ok(left.x < b.x && right.x > b.x + b.width);
-  record('desktop HUD horizontal', { canvas: b, left, right });
-  await page.screenshot({ path: 'evidence/desktop.png', fullPage: true });
+  const shell = await page.evaluate(() => ({
+    stripMetrics: [...document.querySelectorAll('.global-strip .metrics div')].map(item => item.innerText.replace(/\s+/g, ' ').trim()),
+    alerts: document.querySelector('.alerts header small')?.textContent.trim() ?? null,
+    socket: !!document.querySelector('.xenos-socket'),
+    identity: !!document.querySelector('[data-testid="agent-identity"]'),
+    anchors: document.querySelectorAll('[data-xenos-anchor]').length,
+    pulse: document.querySelector('[data-widget="volume_surge"]')?.innerText.replace(/\s+/g, ' ').trim() ?? null,
+  }));
+  assert.ok(shell.socket, 'the island must expose the Xenos socket');
+  assert.ok(shell.pulse, 'Market Pulse should be open by default');
+  assert.match(shell.pulse, /BREADTH/);
+  assert.match(shell.pulse, /UNIVERSE/);
+  record('shell renders', { ...shell, pulse: shell.pulse.slice(0, 160) });
 
+  const mapBox = await canvas.boundingBox();
+  assert.ok(mapBox.width > 400 && mapBox.height > 300, `map too small: ${JSON.stringify(mapBox)}`);
+
+  if (live) {
+    await page.waitForFunction(() => document.querySelectorAll('.watchlist li').length >= 60, null, { timeout: 90000 });
+    await page.waitForFunction(() => !document.querySelector('[data-testid="market-loading"]'), null, { timeout: 30000 });
+    await page.waitForFunction(() => document.querySelectorAll('.watchlist img.icon').length >= 50, null, { timeout: 30000 });
+
+    const beforeZoom = await page.locator('.zoom').innerText();
+    await page.mouse.move(mapBox.x + mapBox.width / 2, mapBox.y + mapBox.height / 2);
+    for (let i = 0; i < 3; i++) await page.mouse.wheel(0, -240);
+    await page.waitForTimeout(400);
+    const afterZoom = await page.locator('.zoom').innerText();
+    assert.notEqual(afterZoom, beforeZoom, 'wheel must change the camera scale');
+    await page.mouse.move(mapBox.x + mapBox.width / 2, mapBox.y + mapBox.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(mapBox.x + mapBox.width / 2 + 120, mapBox.y + mapBox.height / 2 + 60, { steps: 6 });
+    await page.mouse.up();
+    record('map zoom and pan', { beforeZoom, afterZoom, mapBox });
+
+    const market = await page.evaluate(() => ({
+      rows: document.querySelectorAll('.watchlist li').length,
+      context: document.querySelector('[data-testid="market-context"]')?.textContent.trim() ?? '',
+      strip: [...document.querySelectorAll('.global-strip .metrics div')].map(item => item.innerText.replace(/\s+/g, ' ').trim()),
+      alerts: document.querySelector('.alerts header small')?.textContent.trim() ?? '',
+      anchors: document.querySelectorAll('[data-xenos-anchor]').length,
+    }));
+    assert.equal(market.rows, 60, `expected 60 assets, got ${market.rows}`);
+    assert.ok(market.anchors >= 62, `expected Xenos anchors, got ${market.anchors}`);
+    assert.match(market.context, /^Market.*60 assets$/);
+    assert.equal(market.strip.length, 4);
+    assert.ok(market.strip.some(item => /\$/.test(item)), 'global strip should show live USD values');
+    assert.match(market.alerts, /\d+ active/);
+
+    const iconRequests = apiPaths.filter(path => path === '/api/icons');
+    const individualIcons = apiPaths.filter(path => path.startsWith('/api/icon/'));
+    assert.equal(iconRequests.length, 1, `expected one batched icon call, got ${iconRequests.length}`);
+    assert.equal(individualIcons.length, 0, `expected no per-symbol icon calls, got ${individualIcons.length}`);
+    record('live snapshot and batched icons', { ...market, iconRequests: iconRequests.length, individualIcons: individualIcons.length });
+
+    await page.screenshot({ path: 'evidence/desktop.png', fullPage: true });
+
+    // Focus must come from the in-memory snapshot; only about + runs are fetched.
+    const focusCursor = apiPaths.length;
+    const target = await page.evaluate(() => {
+      const row = [...document.querySelectorAll('.watchlist li')]
+        .find(item => item.querySelector('.sym')?.textContent.trim() !== 'SOL');
+      row?.click();
+      return row?.querySelector('.sym')?.textContent.trim() ?? null;
+    });
+    assert.ok(target, 'expected a second asset to focus');
+    await page.waitForFunction(
+      symbol => document.querySelector('.dossier .asset-meta span')?.textContent.trim().startsWith(symbol),
+      target,
+      { timeout: 10000 },
+    );
+    await page.waitForTimeout(900);
+    const focusRequests = apiPaths.slice(focusCursor).sort();
+    assert.deepEqual(focusRequests, [`/api/about/${target}`, `/api/runs/${target}`]);
+    record('focus is snapshot-first', { symbol: target, requests: focusRequests });
+
+    await page.waitForSelector('.dossier .pane > .grid');
+    const marketTab = await page.evaluate(() => {
+      const pane = document.querySelector('.dossier .pane');
+      return {
+        metrics: document.querySelectorAll('.dossier .pane > .grid > div').length,
+        visualisations: document.querySelectorAll('.dossier .pane .viz-card').length,
+        ribbon: !!document.querySelector('.dossier .pane .ribbon'),
+        about: !!document.querySelector('.about-block'),
+        aboutText: document.querySelector('.about-block')?.innerText.replace(/\s+/g, ' ').slice(0, 160) ?? '',
+        pane: pane ? { client: pane.clientHeight, scroll: pane.scrollHeight } : null,
+      };
+    });
+    assert.equal(marketTab.metrics, 12, `expected 12 market metrics, got ${marketTab.metrics}`);
+    assert.ok(marketTab.visualisations >= 3, `expected market visualisations, got ${marketTab.visualisations}`);
+    assert.ok(marketTab.ribbon, 'expected the 7d position ribbon');
+    assert.match(marketTab.aboutText, /about/i);
+    assert.match(marketTab.aboutText, /know/i);
+    assert.ok(marketTab.pane.scroll >= marketTab.pane.client - 2, 'market pane should be filled by its content');
+    record('market tab', marketTab);
+    await page.screenshot({ path: 'evidence/dossier-market.png', fullPage: true });
+
+    const chartCursor = apiPaths.length;
+    await page.getByRole('button', { name: 'Chart', exact: true }).click();
+    await page.waitForFunction(() => document.querySelectorAll('.dossier .candles g').length > 0, null, { timeout: 20000 });
+    await page.waitForFunction(() => document.querySelectorAll('.dossier .vp-row').length > 0, null, { timeout: 20000 });
+    const chart = await page.evaluate(() => ({
+      candles: document.querySelectorAll('.dossier .candles g').length,
+      height: document.querySelector('.dossier svg.chart')?.getBoundingClientRect().height ?? 0,
+      stats: document.querySelectorAll('.dossier .chart-stats > div').length,
+      rsi: !!document.querySelector('.rsi-line'),
+      drawdown: !!document.querySelector('.dd-line'),
+      profile: document.querySelectorAll('.dossier .vp-row').length,
+      profileCurrent: document.querySelectorAll('.dossier .vp-track i.current').length,
+    }));
+    assert.ok(chart.candles >= 30, `expected candles, got ${chart.candles}`);
+    assert.ok(chart.height > 100, `chart collapsed to ${chart.height}px`);
+    assert.equal(chart.stats, 4);
+    assert.ok(chart.rsi && chart.drawdown, 'expected RSI and drawdown series');
+    assert.ok(chart.profile >= 8, `expected volume profile bins, got ${chart.profile}`);
+    assert.equal(chart.profileCurrent, 1, 'exactly one profile bin should mark the current price');
+    assert.deepEqual(apiPaths.slice(chartCursor).sort(), [`/api/asset/${target}`]);
+    record('chart tab', chart);
+    await page.screenshot({ path: 'evidence/dossier-chart.png', fullPage: true });
+
+    await page.getByRole('button', { name: 'Pools', exact: true }).click();
+    await page.waitForSelector('.dossier .pools li');
+    const pools = await page.evaluate(() => ({
+      rows: document.querySelectorAll('.dossier .pools li').length,
+      legend: document.querySelectorAll('.dossier .legend-list li').length,
+      donut: !!document.querySelector('.dossier .donut'),
+    }));
+    assert.equal(pools.rows, 10, `expected 10 pools, got ${pools.rows}`);
+    assert.ok(pools.legend >= 2, `expected DEX concentration legend, got ${pools.legend}`);
+    assert.ok(pools.donut, 'expected the DEX concentration donut');
+    record('pools tab', pools);
+    await page.screenshot({ path: 'evidence/dossier-pools.png', fullPage: true });
+
+    await page.getByRole('button', { name: 'Markets', exact: true }).click();
+    await page.waitForSelector('.dossier .tickers li');
+    const markets = await page.evaluate(() => ({
+      rows: document.querySelectorAll('.dossier .tickers li').length,
+      trustSegments: document.querySelectorAll('.dossier .trust-bar i').length,
+      trustLegend: document.querySelector('.dossier .trust-legend')?.innerText.replace(/\n/g, ' ') ?? '',
+      spread: !!document.querySelector('.dossier .ribbon-track.small'),
+    }));
+    assert.equal(markets.rows, 10, `expected 10 venues, got ${markets.rows}`);
+    assert.equal(markets.trustSegments, 3, 'expected green, amber and red spread buckets');
+    assert.match(markets.trustLegend, /GREEN/);
+    assert.ok(markets.spread, 'expected the price spread ribbon');
+    record('markets tab', markets);
+    await page.screenshot({ path: 'evidence/dossier-markets.png', fullPage: true });
+
+    // Return to SOL (from Market, so no detail refetch) so Evidence can show the recorded run.
+    await page.getByRole('button', { name: 'Market', exact: true }).click();
+    await page.evaluate(() => {
+      const row = [...document.querySelectorAll('.watchlist li')]
+        .find(item => item.querySelector('.sym')?.textContent.trim() === 'SOL');
+      row?.click();
+    });
+    await page.waitForFunction(
+      () => document.querySelector('.dossier .asset-meta span')?.textContent.trim().startsWith('SOL'),
+      null,
+      { timeout: 10000 },
+    );
+    await page.waitForTimeout(600);
+
+    await page.getByRole('button', { name: 'Evidence', exact: true }).click();
+    await page.waitForTimeout(600);
+    const evidenceTab = await page.evaluate(() => ({
+      runs: document.querySelectorAll('.dossier .runs li').length,
+      journal: !!document.querySelector('.dossier .runs'),
+      empty: document.querySelector('.dossier .empty-title')?.textContent.trim() ?? null,
+      recognition: /Recognition/.test(document.querySelector('.dossier')?.innerText ?? ''),
+    }));
+    assert.ok(evidenceTab.runs > 0 ? evidenceTab.journal : evidenceTab.empty, 'expected journal runs or an explicit empty state');
+    assert.ok(evidenceTab.journal || evidenceTab.recognition || evidenceTab.empty, 'evidence pane must not be blank');
+    record('evidence tab', evidenceTab);
+    await page.screenshot({ path: 'evidence/dossier-evidence.png', fullPage: true });
+
+    // No detail refetch when revisiting tabs already loaded.
+    const assetCalls = apiPaths.filter(path => path.startsWith('/api/asset/'));
+    assert.equal(assetCalls.length, 1, `expected one lazy detail call, got ${assetCalls.length}`);
+
+    const scroll = await page.evaluate(() => {
+      const list = document.querySelector('.watchlist ol');
+      const start = list.scrollTop;
+      list.scrollTop = 240;
+      return { scrollable: list.scrollHeight > list.clientHeight, start, end: list.scrollTop };
+    });
+    assert.ok(scroll.scrollable, 'watchlist must scroll with 60 assets');
+    assert.ok(scroll.end > scroll.start, 'watchlist scrollTop must move');
+    record('watchlist scroll', scroll);
+  }
+
+  // The island is a chat, not a button bar.
+  const island = page.locator('[data-testid="living-island"]');
   await island.hover();
-  await page.locator('.tactical-island.is-expanded').waitFor();
+  await page.locator('.tactical-island.is-expanded').waitFor({ timeout: 7000 });
+  const chat = await page.evaluate(() => ({
+    composer: !!document.querySelector('.island-input'),
+    placeholder: document.querySelector('.island-input')?.getAttribute('placeholder') ?? null,
+    hint: document.querySelector('.thread-hint')?.textContent.trim() ?? null,
+    buttons: document.querySelectorAll('.tactical-island button').length,
+    status: document.querySelector('.island-status')?.innerText.replace(/\s+/g, ' ').trim() ?? null,
+  }));
+  assert.ok(chat.composer, 'expanded island must expose the chat composer');
+  assert.equal(chat.buttons, 0, `island must be pure chat, found ${chat.buttons} buttons`);
+  assert.match(chat.hint ?? '', /Ask about an asset/i);
+  record('island is chat-only', chat);
   await page.mouse.move(1, 1);
-  await page.locator('.tactical-island.is-idle').waitFor({ timeout: 7000 });
-  record('idle and expansion');
 
-  await island.hover();
-  const options = await page.getByLabel('ASSET', { exact: true }).locator('option').evaluateAll(ns => ns.map(n => n.value));
-  assert.ok(options.length === 7, `expected 7 assets, got ${options.length}`);
-  const target = options.find(s => s !== 'SOL') ?? options[0];
-  await page.getByLabel('ASSET', { exact: true }).selectOption(target);
-  await page.waitForFunction(sym => document.querySelector('[data-testid="market-context"]')?.textContent.trim().startsWith(`${sym} ·`), target);
-  assert.equal(await canvas.getAttribute('data-focus'), target);
-  record('focus retains the whole market', { target, options });
+  if (live) {
+    const mobile = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 1 });
+    const mobilePaths = [];
+    await instrument(mobile, mobilePaths);
+    await mobile.goto(origin, { waitUntil: 'domcontentloaded' });
+    await mobile.locator('[data-testid="market-map"] canvas').waitFor({ timeout: 30000 });
+    await mobile.waitForTimeout(1500);
+    const mobileLayout = await mobile.evaluate(() => ({
+      body: document.documentElement.scrollWidth,
+      viewport: innerWidth,
+      watchlist: getComputedStyle(document.querySelector('.watchlist')).display,
+      alerts: getComputedStyle(document.querySelector('.alerts')).display,
+      dossier: getComputedStyle(document.querySelector('.dossier')).display,
+      island: !!document.querySelector('[data-testid="living-island"]'),
+    }));
+    assert.ok(mobileLayout.body <= mobileLayout.viewport + 1, `mobile overflow: ${JSON.stringify(mobileLayout)}`);
+    assert.equal(mobileLayout.watchlist, 'none', 'watchlist must not overlap the field on mobile');
+    assert.equal(mobileLayout.alerts, 'none');
+    assert.equal(mobileLayout.dossier, 'none');
+    assert.ok(mobileLayout.island, 'island must remain visible on mobile');
+    record('mobile layout', mobileLayout);
+    await mobile.screenshot({ path: 'evidence/mobile.png', fullPage: true });
+    await mobile.close();
+  }
 
-  await page.getByRole('button', { name: /investigate/i }).click();
-  const finding = page.getByTestId('finding');
-  await finding.waitFor({ timeout: 120000 });
-  assert.equal(await finding.getAttribute('data-symbol'), target);
-  assert.equal(await finding.getAttribute('data-source'), 'si:analyst');
-  assert.equal(await island.getAttribute('data-phase'), 'finding');
-  const findingText = await finding.innerText();
-  assert.match(findingText, /RVOL/);
-  assert.match(findingText, /CoinGecko/i);
-  const vol = await page.locator('[data-widget="volume_surge"]').boundingBox();
-  const ev = await page.locator('[data-widget="asset_evidence"]').boundingBox();
-  assert.ok(vol.x + vol.width < b.x && ev.x > b.x + b.width);
-  record('live evidence materialized beside the radar', { target, vol, ev, excerpt: findingText.replace(/\s+/g, ' ').slice(0, 160) });
-  await page.screenshot({ path: 'evidence/investigation.png', fullPage: true });
-
-  await page.getByRole('button', { name: /Close ASSET EVIDENCE/ }).click();
-  assert.equal(await finding.count(), 0);
-  await page.getByRole('button', { name: 'EVIDENCE', exact: true }).click();
-  await finding.waitFor();
-  record('reopen evidence');
-
-  const header = page.locator('[data-widget="volume_surge"] header');
-  const before = await header.boundingBox();
-  await page.mouse.move(before.x + 20, before.y + 8);
-  await page.mouse.down();
-  await page.mouse.move(before.x + 60, before.y + 28, { steps: 5 });
-  await page.mouse.up();
-  assert.ok((await header.boundingBox()).x > before.x + 10);
-  record('drag widget within workspace');
-
-  await page.getByRole('button', { name: /FILTER SURGES/ }).click();
-  await page.waitForFunction(() => /Market · \d+ assets/.test(document.querySelector('[data-testid="market-context"]')?.textContent ?? ''));
-  const filtered = await context.innerText();
-  assert.equal(await finding.count(), 0);
-  record('filter invalidates prior evidence', { filtered });
-  await page.screenshot({ path: 'evidence/surges.png', fullPage: true });
-
-  await page.getByRole('button', { name: 'All', exact: true }).click();
-  await page.waitForFunction(() => /Market · 7 assets/.test(document.querySelector('[data-testid="market-context"]')?.textContent ?? ''));
-
-  const mobile = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true });
-  await instrument(mobile);
-  await mobile.goto(origin);
-  await mobile.getByTestId('radar-canvas').waitFor({ timeout: 30000 });
-  await mobile.getByRole('button', { name: 'Expand', exact: true }).tap();
-  await mobile.getByLabel('ASSET', { exact: true }).selectOption(target);
-  await mobile.getByRole('button', { name: /investigate/i }).tap();
-  await mobile.getByTestId('finding').waitFor({ timeout: 120000 });
-  const widths = await mobile.evaluate(() => ({ body: document.documentElement.scrollWidth, viewport: innerWidth, widgets: getComputedStyle(document.querySelector('.widget-tray')).flexDirection }));
-  assert.ok(widths.body <= widths.viewport + 1, JSON.stringify(widths));
-  assert.equal(widths.widgets, 'row');
-  await mobile.screenshot({ path: 'evidence/mobile.png', fullPage: true });
-  record('mobile horizontal widget tray', { widths });
-
+  evidence.api = {
+    total: apiPaths.length,
+    unique: [...new Set(apiPaths)].sort(),
+  };
   assert.deepEqual(evidence.errors, []);
   assert.deepEqual(evidence.externalRequests, []);
-  record('no JS errors and no third-party traffic', { externalRequests: evidence.externalRequests.length });
+  record('no JS errors and no third-party traffic', {
+    errors: evidence.errors.length,
+    externalRequests: evidence.externalRequests.length,
+  });
 } catch (error) {
   evidence.failure = String(error.stack ?? error);
   process.exitCode = 1;

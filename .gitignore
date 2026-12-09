@@ -7,3 +7,4 @@ dist/
 .si/*.seed
 .si/runs/
 evidence/
+.vite/

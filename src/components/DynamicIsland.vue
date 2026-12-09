@@ -32,7 +32,7 @@
 
       <div class="island-chat" data-testid="island-chat">
         <div ref="threadEl" class="island-thread" data-testid="island-thread">
-          <p v-if="!messages.length" class="thread-hint">Ask about an asset. The radar follows the answer.</p>
+          <p v-if="!messages.length" class="thread-hint">Ask about an asset. The map follows the answer.</p>
           <div v-for="message in messages" :key="message.id" class="msg" :class="message.role">
             <template v-if="message.role === 'user'">
               <span class="msg-user">{{ message.text }}</span>

@@ -19,7 +19,9 @@ async function lastCompletedRun() {
   return null;
 }
 
-const MAX_OUTPUT_TOKENS = 1600;
+// The chat schema asks for a paragraph plus blocks and commands; 1600 tokens
+// truncates it into response.incomplete, so allow the route ceiling headroom.
+const MAX_OUTPUT_TOKENS = 4096;
 
 const ALLOWED_REFS = [
   'obs:market.price',
@@ -65,7 +67,7 @@ export function buildChatPrompt(observation, message) {
     'Rules you must obey:',
     '1. Never write a number in a text block. Every numeric claim must be a metric block using an allowed source_ref.',
     '2. Use only source_refs listed above; unknown refs fail the whole answer.',
-    '3. Answer the user message directly, in English, using only this observation. If the evidence is insufficient, say so.',
+    '3. Answer the user message directly, in English, using only this observation. If the evidence is insufficient, say so. Keep text blocks under 120 words.',
     '4. No trading advice, no price targets, no buy or sell recommendations. Observation and evidence only.',
     '5. Output JSON only: no prose, no markdown fences.',
     '',

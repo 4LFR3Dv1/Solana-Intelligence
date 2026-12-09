@@ -28,6 +28,8 @@ jobs:
           npm install --no-save --package-lock=false --no-audit --no-fund playwright@1.51.1
           npx playwright install --with-deps chromium
       - name: Visual and interaction qualification
+        env:
+          COINGECKO_API_KEY: ${{ secrets.COINGECKO_API_KEY }}
         run: node scripts/visual-check.mjs
       - name: Preserve qualification receipts
         if: always()

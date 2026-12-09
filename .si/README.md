@@ -116,3 +116,37 @@ result    7140dbcea7c50adf
 
 Total: 169 µUSD, all `Completed`, no overrun.
 
+## Live product runs
+
+Real executions through the app pipeline after the reservation recovery:
+
+```text
+run   run_ced4f76ec4a494c7   investigation   867 in / 1139 out   9 blocks
+run   chat_54433dc0313e3a89  chat            889 in / 1340 out  10 blocks, 3 commands
+```
+
+A chat at the old 1600-token ceiling ended in `response.incomplete` and left the
+reservation `Unknown`; the chat ceiling is now 4096 output tokens.
+
+## Recovering a stuck reservation
+
+`max_inflight=1` means one request left in `CancelRequested` or `Unknown` blocks
+the whole route: the bridge refuses to start with *not locally admissible*.
+Reconcile it with the executor identity, never with the client key.
+
+From the `llmrouter-worker` Railway service (the container carries
+`LLMR_EXECUTOR_SEED_HEX`, `LLMR_SERVER_PUBLIC_B64`, `LLMR_ROUTER_URL`,
+`LLMR_AUDIENCE` and `LLMR_EXECUTOR_KEY_ID`):
+
+1. Write the executor seed to a `0600` file and base64-decode the server public
+   identity to `server.json`.
+2. Inspect the request:
+   `llmrouterctl rpc "$LLMR_ROUTER_URL" "$LLMR_AUDIENCE" "$LLMR_EXECUTOR_KEY_ID" seed server '{"op":"inspect","args":{"principal":"solana-intelligence","request":"<request-id>"}}'`
+3. Reconcile the returned ticket as absent:
+   `{"op":"reconcile","args":{"ticket":<ticket>,"outcome":{"Absent":{"proof":"<sha256>"}}}}`
+4. Restart `solana-intelligence-bridge` and confirm `/healthz` is `alive`.
+
+The bridge leaves provider streams that fail validation
+(`stream_validation: Unavailable`) in `Unknown`; the app surfaces the 502 and
+records the failed run in the journal instead of inventing a finding.
+
