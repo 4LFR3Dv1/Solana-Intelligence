@@ -3,7 +3,7 @@
     <header @pointerdown="start" @pointermove="move" @pointerup="stop" @pointercancel="stop" @lostpointercapture="stop">
       <span>{{ title }}</span><button type="button" @pointerdown.stop @click="$emit('close')" :aria-label="'Close '+title">×</button>
     </header>
-    <slot/>
+    <div class="widget-body"><slot/></div>
   </section>
 </template>
 <script setup>
@@ -21,9 +21,12 @@ function resize(){if(x.value!==null&&y.value!==null)clamp(x.value,y.value)}
 onMounted(()=>window.addEventListener('resize',resize));onUnmounted(()=>window.removeEventListener('resize',resize));
 </script>
 <style scoped>
-.widget{position:absolute;width:200px;box-sizing:border-box;background:var(--panel);border:1px solid var(--line);border-radius:2px;padding:12px;color:var(--ink);pointer-events:auto;box-shadow:var(--depth-panel);font:11px/1.5 var(--font-mono);backdrop-filter:blur(10px)}
-header{display:flex;align-items:center;justify-content:space-between;gap:8px;cursor:grab;touch-action:none;border-bottom:1px solid var(--line);padding-bottom:8px;margin-bottom:12px;font-size:.55rem;letter-spacing:.14em;color:var(--muted);text-transform:uppercase}
+.widget{position:absolute;width:200px;box-sizing:border-box;background:var(--panel);border:1px solid var(--line);border-radius:2px;padding:12px;color:var(--ink);pointer-events:auto;box-shadow:var(--depth-panel);font:11px/1.5 var(--font-mono);backdrop-filter:blur(10px);display:flex;flex-direction:column;max-height:calc(100dvh - 380px)}
+header{display:flex;align-items:center;justify-content:space-between;gap:8px;cursor:grab;touch-action:none;border-bottom:1px solid var(--line);padding-bottom:8px;margin-bottom:12px;font-size:.55rem;letter-spacing:.14em;color:var(--muted);text-transform:uppercase;flex:none}
+.widget-body{min-height:0;flex:1;overflow-y:auto;overscroll-behavior:contain}
+.widget-body::-webkit-scrollbar{width:6px}
+.widget-body::-webkit-scrollbar-thumb{background:var(--muted);border-left:0}
 header button{padding:0 4px;background:transparent;border:0;color:var(--dim);font-size:12px;line-height:1}
 header button:hover{color:var(--signal)}
-@media(max-width:900px){.widget{position:relative;left:auto!important;right:auto!important;top:auto!important;flex:0 0 min(220px,75vw);scroll-snap-align:start}header{cursor:default;touch-action:auto}}
+@media(max-width:900px){.widget{position:relative;left:auto!important;right:auto!important;top:auto!important;flex:0 0 min(220px,75vw);scroll-snap-align:start;max-height:205px}header{cursor:default;touch-action:auto}}
 </style>
