@@ -19,9 +19,11 @@ async function lastCompletedRun() {
   return null;
 }
 
-// The chat schema asks for a paragraph plus blocks and commands; 1600 tokens
-// truncates it into response.incomplete, so allow the route ceiling headroom.
-const MAX_OUTPUT_TOKENS = 4096;
+// The chat schema asks for a paragraph plus blocks and commands; a high
+// reasoning default can spend the whole budget before the JSON is emitted.
+const MAX_OUTPUT_TOKENS = 6000;
+const REASONING_EFFORT = 'low';
+const CHAT_TIMEOUT_MS = 120_000;
 
 const ALLOWED_REFS = [
   'obs:market.price',
@@ -112,7 +114,12 @@ export async function chat({ message, symbol, assets = [] }) {
 
   return runExclusive(async () => {
     try {
-      const completion = await completeAgent(prompt, { maxOutputTokens: MAX_OUTPUT_TOKENS, idempotencyKey, timeoutMs: 90_000 });
+      const completion = await completeAgent(prompt, {
+        maxOutputTokens: MAX_OUTPUT_TOKENS,
+        idempotencyKey,
+        timeoutMs: CHAT_TIMEOUT_MS,
+        reasoningEffort: REASONING_EFFORT,
+      });
       const document = compileInvestigation(completion.text, observation);
       await appendRun({
         runId, kind: 'chat', status: 'completed', message, symbol: target,
@@ -128,7 +135,7 @@ export async function chat({ message, symbol, assets = [] }) {
     } catch (error) {
       await appendRun({
         runId, kind: 'chat', status: 'failed', message, symbol: target,
-        observationId: observation.observationId, startedAt, completedAt: new Date().toISOString(),
+        observationId: observation.observationId, observation, startedAt, completedAt: new Date().toISOString(),
         idempotencyKey, error: error instanceof Error ? `${error.code ?? 'error'}: ${error.message}`.slice(0, 400) : String(error),
       }).catch(() => {});
       throw error;

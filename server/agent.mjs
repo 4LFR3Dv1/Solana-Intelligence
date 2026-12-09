@@ -60,7 +60,7 @@ export function deriveIdempotencyKey(observationId, prompt, model) {
   return 'si-' + createHash('sha256').update(`${observationId}\n${model}\n${prompt}`).digest('hex').slice(0, 40);
 }
 
-async function post(prompt, config, { callId, maxOutputTokens, timeoutMs, recoverOnly = false }) {
+async function post(prompt, config, { callId, maxOutputTokens, timeoutMs, recoverOnly = false, reasoningEffort = null }) {
   const body = {
     model: config.model,
     input: [
@@ -73,6 +73,7 @@ async function post(prompt, config, { callId, maxOutputTokens, timeoutMs, recove
     max_output_tokens: maxOutputTokens,
     stream: true,
     store: false,
+    ...(reasoningEffort ? { reasoning: { effort: reasoningEffort } } : {}),
   };
   const headers = {
     Authorization: `Bearer ${process.env[config.bridge_token_env]}`,
@@ -102,7 +103,7 @@ async function post(prompt, config, { callId, maxOutputTokens, timeoutMs, recove
   }
 }
 
-export async function completeAgent(prompt, { maxOutputTokens = 1024, idempotencyKey, timeoutMs = 60_000 } = {}) {
+export async function completeAgent(prompt, { maxOutputTokens = 1024, idempotencyKey, timeoutMs = 60_000, reasoningEffort = null } = {}) {
   if (typeof prompt !== 'string' || prompt.trim() === '') {
     throw new Error('prompt is required');
   }
@@ -111,7 +112,7 @@ export async function completeAgent(prompt, { maxOutputTokens = 1024, idempotenc
     throw new Error(`${config.bridge_token_env} is not configured`);
   }
   const callId = idempotencyKey || deriveIdempotencyKey('adhoc', prompt, config.model);
-  const options = { callId, maxOutputTokens, timeoutMs };
+  const options = { callId, maxOutputTokens, timeoutMs, reasoningEffort };
 
   let frames = await post(prompt, config, options);
   let terminal = terminalResponse(frames);
