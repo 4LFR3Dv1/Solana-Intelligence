@@ -72,6 +72,37 @@ export async function handleApi(req, res) {
       if (!message) return json(res, 400, { error: 'message_required' });
       const symbol = typeof payload?.symbol === 'string' && /^[A-Za-z0-9]{2,12}$/.test(payload.symbol) ? payload.symbol.toUpperCase() : null;
       noteUserActivity();
+      const stream = String(req.headers.accept ?? '').includes('text/event-stream') || payload?.stream === true;
+
+      if (stream) {
+        res.writeHead(200, {
+          'content-type': 'text/event-stream; charset=utf-8',
+          'cache-control': 'no-cache, no-transform',
+          connection: 'keep-alive',
+          'x-accel-buffering': 'no',
+        });
+        res.flushHeaders?.();
+        const send = (type, value) => {
+          if (res.writableEnded) return;
+          res.write(`data: ${JSON.stringify({ type, ...value })}\n\n`);
+        };
+        try {
+          const snap = await snapshot();
+          const result = await chat({
+            message,
+            symbol,
+            assets: snap.assets,
+            onStage: stage => send('stage', stage),
+          });
+          send('result', { result });
+        } catch (error) {
+          const detail = error instanceof Error ? error.message : String(error);
+          send('error', { error: detail.slice(0, 300), code: error?.code ?? null });
+        }
+        res.end();
+        return;
+      }
+
       const snap = await snapshot();
       const result = await chat({ message, symbol, assets: snap.assets });
       return json(res, 200, result);

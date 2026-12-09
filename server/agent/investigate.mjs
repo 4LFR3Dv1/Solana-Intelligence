@@ -115,10 +115,13 @@ export async function investigate(symbol, {
         reasoningEffort,
       });
       const document = compileInvestigation(completion.text, observation);
+      const completedAt = new Date().toISOString();
+      const durationMs = Date.now() - Date.parse(startedAt);
       const record = {
         ...base,
         status: 'completed',
-        completedAt: new Date().toISOString(),
+        completedAt,
+        durationMs,
         responseId: completion.id,
         route: completion.route,
         principal: completion.principal,
@@ -129,7 +132,7 @@ export async function investigate(symbol, {
       const file = await appendRun(record);
       return {
         runId, file, route: completion.route, principal: completion.principal,
-        model: completion.model, usage: completion.usage, document, observation,
+        model: completion.model, usage: completion.usage, durationMs, document, observation,
       };
     } catch (error) {
       const record = {

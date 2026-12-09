@@ -19,14 +19,16 @@ const inflight = new Map();
 function cached(key, ttlMs, load, meta = null) {
   const hit = cache.get(key);
   if (hit && Date.now() - hit.at < ttlMs) {
-    recordTrace({
-      endpoint: meta?.endpoint ?? key,
-      query: meta?.query ?? null,
-      status: 200,
-      ms: 0,
-      cache: 'cache',
-      assetId: meta?.assetId ?? null,
-    });
+    if (meta?.endpoint) {
+      recordTrace({
+        endpoint: meta.endpoint,
+        query: meta.query ?? null,
+        status: 200,
+        ms: 0,
+        cache: 'cache',
+        assetId: meta.assetId ?? null,
+      });
+    }
     return hit.value;
   }
   if (inflight.has(key)) return inflight.get(key);
@@ -440,7 +442,41 @@ export async function globalContext() {
         change24h: item.data?.price_change_percentage_24h?.usd ?? null,
       })),
     };
-  });
+  }, { endpoint: '/global', query: 'global + search/trending' });
+}
+
+/** General market headlines and insights; no wallet, no asset filter. */
+export async function marketNews() {
+  const [news, insights] = await Promise.all([
+    cached('news:market', 5 * 60_000, async () => {
+      const data = await cg('/news', { per_page: 8, page: 1 });
+      return Array.isArray(data) ? data : data?.data ?? [];
+    }, { endpoint: '/news', query: 'per_page=8' }),
+    cached('insights:market', 5 * 60_000, async () => {
+      const data = await cg('/insights', { per_page: 20, page: 1 });
+      return Array.isArray(data) ? data : data?.data ?? [];
+    }, { endpoint: '/insights', query: 'per_page=20' }),
+  ]);
+  const entries = [
+    ...news.slice(0, 5).map(item => ({
+      kind: 'news',
+      title: cleanText(item.title),
+      url: item.url ?? null,
+      source: item.source_name ?? item.author ?? 'CoinGecko',
+      publishedAt: item.posted_at ?? item.updated_at ?? null,
+    })),
+    ...insights.slice(0, 3).map(item => ({
+      kind: 'insight',
+      title: cleanText(item.title),
+      url: null,
+      source: 'CoinGecko Insights',
+      publishedAt: item.posted_at ?? null,
+    })),
+  ];
+  return entries
+    .filter(entry => entry.title)
+    .sort((a, b) => String(b.publishedAt).localeCompare(String(a.publishedAt)))
+    .slice(0, 6);
 }
 
 export async function coinInfo(id) {

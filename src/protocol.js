@@ -123,6 +123,7 @@ export function transition(state, command, assets) {
         document: evidence.document && Array.isArray(evidence.document.blocks) ? evidence.document : null,
         runId: typeof evidence.runId === 'string' ? evidence.runId : null,
         usage: evidence.usage ?? null,
+        durationMs: Number.isFinite(evidence.durationMs) ? evidence.durationMs : null,
       };
       next.phase = 'finding';
       next.investigation = null;

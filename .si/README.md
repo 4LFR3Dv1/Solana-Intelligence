@@ -211,6 +211,29 @@ treat them as price evidence. The trace records those calls too.
 Example: `chat_fe5b2b67f3a94e02` (SOL) used 9 traced calls, 488 ms, 1722 in /
 1261 out and four real headlines.
 
+## Chat surface
+
+The island is a real run console, not a black box:
+
+- The server streams real stages over SSE: `observation frozen` (with call and
+  headline counts), `waiting for the LLMRouter`, `LLMRouter · model`, and
+  `compiling · blocks`. The latest stage is shown while waiting; the message
+  keeps the full stage list and the run duration.
+- Every metric chip is clickable. It opens the matching CoinGecko calls inline
+  with `cache`/`live`, endpoint, latency and status; the full trace remains in
+  Evidence. Chips use the source family and `source_ref` as the match key.
+- The run receipt shows calls, trace latency, run duration, model, tokens and
+  observation. The conversation persists in `localStorage`; `/clear` resets it.
+- Market-wide questions (market, breadth, dominance, trending, summary,
+  portfolio) use a separate `MARKET` observation: global market cap/volume,
+  BTC dominance, breadth, surges, top mover/gainer/loser, volume concentration,
+  real recognition events and general news. They do not hijack the focused
+  dossier and do not create an asset finding; asset questions still use the
+  frozen asset observation.
+- The host selects and validates the data; the model does not choose tools.
+  This is the deliberate difference from the reference recipe: fewer theatrical
+  tool calls, reproducible evidence, no invented numbers.
+
 ## Public Telegram
 
 Telegram is per observer, not tied to the owner. Each user connects their own

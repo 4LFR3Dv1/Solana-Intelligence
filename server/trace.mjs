@@ -16,9 +16,13 @@ export async function captureTrace(task) {
   return { value, trace };
 }
 
-export function normalizeTrace(trace, assetId = null, limit = 24) {
+export function normalizeTrace(trace, assetId = undefined, limit = 24) {
   return (trace ?? [])
-    .filter(entry => !entry.assetId || !assetId || entry.assetId === assetId)
+    .filter(entry => {
+      if (assetId === null) return !entry.assetId;
+      if (assetId === undefined) return true;
+      return !entry.assetId || entry.assetId === assetId;
+    })
     .slice(-limit)
     .map(entry => ({
       endpoint: entry.endpoint,

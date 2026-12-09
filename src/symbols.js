@@ -6,10 +6,10 @@ const isWord = (needle, haystack) => new RegExp(`\\b${escape(needle)}\\b`, 'i').
  * both valid ("MET" and "Meteora"); the most specific match wins, and the
  * focused asset is only a fallback when the message names nothing.
  */
-export function resolveAssetSymbol(message, assets, fallback = null) {
+export function findAssetSymbol(message, assets) {
   const text = String(message || '');
   const list = assets ?? [];
-  if (!list.length) return fallback ?? null;
+  if (!list.length) return null;
 
   const trimmed = text.trim().toLowerCase();
   const exact = list.find(asset =>
@@ -31,5 +31,9 @@ export function resolveAssetSymbol(message, assets, fallback = null) {
     return hits[0].symbol;
   }
 
-  return fallback ?? list[0]?.symbol ?? null;
+  return null;
+}
+
+export function resolveAssetSymbol(message, assets, fallback = null) {
+  return findAssetSymbol(message, assets) ?? fallback ?? assets?.[0]?.symbol ?? null;
 }

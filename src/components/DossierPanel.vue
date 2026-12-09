@@ -377,9 +377,9 @@
           <template v-if="finding?.document">
             <p class="hypothesis">{{ finding.document.hypothesis }}</p>
             <div class="receipt">
-              <div><span>Run</span><b>{{ finding.runId ?? '--' }}</b></div>
+              <div><span>Duration</span><b>{{ durationLabel }}</b></div>
               <div><span>Calls</span><b>{{ finding.trace?.length ?? 0 }}</b></div>
-              <div><span>Latency</span><b>{{ traceMs }} ms</b></div>
+              <div><span>Trace</span><b>{{ traceMs }} ms</b></div>
               <div><span>Model</span><b>{{ shortModel(finding.model) }}</b></div>
               <div><span>Tokens</span><b>{{ usageLabel }}</b></div>
               <div><span>Observation</span><b>{{ finding.observationId ?? '--' }}</b></div>
@@ -507,6 +507,11 @@ const usageLabel = computed(() => {
   const usage = props.finding?.usage;
   if (!usage) return '--';
   return `${usage.input_tokens ?? '--'} in / ${usage.output_tokens ?? '--'} out`;
+});
+const durationLabel = computed(() => {
+  const ms = props.finding?.durationMs;
+  if (!Number.isFinite(ms) || ms <= 0) return '--';
+  return ms < 10_000 ? `${(ms / 1000).toFixed(1)}s` : `${Math.round(ms / 1000)}s`;
 });
 const shortModel = value => value ? String(value).split('/').pop() : '--';
 const endpointLabel = call => `${call.endpoint}${call.query ? `?${call.query}` : ''}`;

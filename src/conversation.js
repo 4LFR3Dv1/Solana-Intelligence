@@ -1,7 +1,8 @@
 import { shallowRef, watch } from 'vue';
-import { fetchChat } from './data/market.js';
+import { fetchChatStream } from './data/market.js';
 import { assets as assetsRef, state, dispatch } from './state.js';
-import { resolveAssetSymbol } from './symbols.js';
+import { findAssetSymbol, resolveAssetSymbol } from './symbols.js';
+import { isMarketQuestion } from './market-intent.js';
 
 const STORAGE_KEY = 'si:chat:v1';
 
@@ -63,6 +64,7 @@ export const findingFrom = (result, symbol) => {
     document: result.document ?? null,
     runId: result.runId ?? null,
     usage: result.usage ?? null,
+    durationMs: result.durationMs ?? null,
   };
 };
 
@@ -73,16 +75,22 @@ export async function send(text) {
     clearConversation();
     return;
   }
-  const symbol = resolveSymbol(message, state.value.focus);
+  const named = findAssetSymbol(message, assetsRef.value || []);
+  const market = isMarketQuestion(message, named);
+  const symbol = market ? 'MARKET' : (named ?? state.value.focus ?? assetsRef.value?.[0]?.symbol ?? 'SOL');
   const requestId = `chat-${++sequence}`;
 
   messages.value = [...messages.value, { id: `u${sequence}`, role: 'user', text: message }];
-  pending.value = { symbol, message };
+  pending.value = { symbol: market ? 'the market' : symbol, message };
   sending.value = true;
-  dispatch({ type: 'start_investigation', symbol, requestId });
+  if (!market) dispatch({ type: 'start_investigation', symbol, requestId });
 
   try {
-    const result = await fetchChat({ message, symbol });
+    const stages = [];
+    const result = await fetchChatStream({ message, symbol }, stage => {
+      stages.push(stage);
+      pending.value = { ...pending.value, stage };
+    });
     messages.value = [...messages.value, {
       id: `a${sequence}`,
       role: 'agent',
@@ -93,11 +101,15 @@ export async function send(text) {
       news: result.observation?.news ?? [],
       model: result.model ?? null,
       usage: result.usage ?? null,
+      durationMs: result.durationMs ?? null,
+      stages,
     }];
-    try { dispatch({ type: 'resolve_investigation', requestId, finding: findingFrom(result, symbol) }); }
-    catch { /* the answer is valid; a stale state command must not fail the chat */ }
-    for (const command of result.document?.commands ?? []) {
-      try { dispatch(command); } catch { /* the document is validated; unknown state changes are ignored */ }
+    if (!market) {
+      try { dispatch({ type: 'resolve_investigation', requestId, finding: findingFrom(result, symbol) }); }
+      catch { /* the answer is valid; a stale state command must not fail the chat */ }
+      for (const command of result.document?.commands ?? []) {
+        try { dispatch(command); } catch { /* the document is validated; unknown state changes are ignored */ }
+      }
     }
   } catch (error) {
     messages.value = [...messages.value, {
@@ -105,7 +117,7 @@ export async function send(text) {
       role: 'agent',
       error: error instanceof Error ? error.message : String(error),
     }];
-    dispatch({ type: 'fail_investigation', requestId, error: error instanceof Error ? error.message : String(error) });
+    if (!market) dispatch({ type: 'fail_investigation', requestId, error: error instanceof Error ? error.message : String(error) });
   } finally {
     sending.value = false;
     pending.value = null;

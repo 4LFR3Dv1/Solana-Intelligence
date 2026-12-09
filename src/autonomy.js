@@ -59,6 +59,7 @@ function applyMission(mission) {
       news: mission.observation?.news ?? [],
       model: mission.model ?? null,
       usage: mission.usage ?? null,
+      durationMs: mission.durationMs ?? null,
       delivery: mission.telegram,
     });
     if (mission.phase === 'dialogue') {
