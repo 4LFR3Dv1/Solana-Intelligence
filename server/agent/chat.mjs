@@ -121,7 +121,10 @@ export async function chat({ message, symbol, assets = [] }) {
         responseId: completion.id, route: completion.route, principal: completion.principal,
         model: completion.model, usage: completion.usage, document,
       });
-      return { runId, symbol: target, document, route: completion.route, principal: completion.principal, usage: completion.usage };
+      return {
+        runId, symbol: target, document, observation,
+        route: completion.route, principal: completion.principal, usage: completion.usage,
+      };
     } catch (error) {
       await appendRun({
         runId, kind: 'chat', status: 'failed', message, symbol: target,

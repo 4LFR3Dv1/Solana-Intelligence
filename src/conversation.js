@@ -52,7 +52,8 @@ export async function send(text) {
       runId: result.runId,
       document: result.document,
     }];
-    dispatch({ type: 'resolve_investigation', requestId, finding: findingFrom(result, symbol) });
+    try { dispatch({ type: 'resolve_investigation', requestId, finding: findingFrom(result, symbol) }); }
+    catch { /* the answer is valid; a stale state command must not fail the chat */ }
     for (const command of result.document?.commands ?? []) {
       try { dispatch(command); } catch { /* the document is validated; unknown state changes are ignored */ }
     }

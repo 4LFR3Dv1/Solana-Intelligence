@@ -123,7 +123,12 @@ Real executions through the app pipeline after the reservation recovery:
 ```text
 run   run_ced4f76ec4a494c7   investigation   867 in / 1139 out   9 blocks
 run   chat_54433dc0313e3a89  chat            889 in / 1340 out  10 blocks, 3 commands
+run   chat_55db8c3f4a8e8951  chat (island)   885 in / 1296 out   6 metrics
 ```
+
+Chat answers carry the frozen observation. Without it the island rejects the
+finding as *invalid evidence* even when the text is correct, and the dossier
+never receives the run.
 
 A chat at the old 1600-token ceiling ended in `response.incomplete` and left the
 reservation `Unknown`; the chat ceiling is now 4096 output tokens.
