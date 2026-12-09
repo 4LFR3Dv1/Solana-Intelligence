@@ -125,7 +125,13 @@ run   run_ced4f76ec4a494c7   investigation   867 in / 1139 out   9 blocks
 run   chat_54433dc0313e3a89  chat            889 in / 1340 out  10 blocks, 3 commands
 run   chat_55db8c3f4a8e8951  chat (island)   885 in / 1296 out   6 metrics
 run   chat_3115e75aaf0daf97  chat (MET)      863 in / 1447 out   9 blocks, 28 s
+run   chat_a849b2e17c94358e  chat (Meteora, SOL focused)  863 in / 1107 out  9 blocks
 ```
+
+Chats resolve both symbol and asset name (“Meteora” → MET), so the selected
+asset is only a fallback. Assets outside the deep 12 keep a finding with `--`
+RVOL instead of dropping the evidence; the island thread stays open across
+focus changes.
 
 Interactive chats run at `reasoning.effort=low`, a 6000-token output ceiling and a
 120 s client timeout. High effort could spend the whole output budget before the

@@ -281,7 +281,7 @@ try {
   }));
   assert.ok(chat.composer, 'expanded island must expose the chat composer');
   assert.equal(chat.buttons, 0, `island must be pure chat, found ${chat.buttons} buttons`);
-  assert.match(chat.hint ?? '', /Ask about an asset/i);
+  assert.match(chat.hint ?? '', /Ask about .*asset/i);
   record('island is chat-only', chat);
   await page.mouse.move(1, 1);
 

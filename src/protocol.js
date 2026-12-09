@@ -93,7 +93,7 @@ export function transition(state, command, assets) {
       if (next.phase !== 'investigating' || next.investigation?.id !== command.requestId) throw Error('Stale investigation');
       const evidence = command.finding;
       if (!evidence || evidence.symbol !== next.investigation.symbol) throw Error('Mismatched evidence');
-      if (!Number.isFinite(evidence.rvol) || evidence.rvol < 0) throw Error('Invalid evidence');
+      if (evidence.rvol != null && (!Number.isFinite(evidence.rvol) || evidence.rvol < 0)) throw Error('Invalid evidence');
       if (!Number.isFinite(evidence.price) || evidence.price < 0) throw Error('Invalid evidence');
       if (typeof evidence.source !== 'string' || !evidence.source) throw Error('Evidence without source');
       if (typeof evidence.fetchedAt !== 'string' || Number.isNaN(Date.parse(evidence.fetchedAt))) throw Error('Evidence without timestamp');
@@ -101,11 +101,11 @@ export function transition(state, command, assets) {
         id: next.investigation.id,
         symbol: evidence.symbol,
         name: evidence.name ?? evidence.symbol,
-        rvol: evidence.rvol,
+        rvol: Number.isFinite(evidence.rvol) ? evidence.rvol : null,
         price: evidence.price,
         change24h: Number.isFinite(evidence.change24h) ? evidence.change24h : null,
-        threshold: SURGE_THRESHOLD,
-        anomaly: evidence.rvol >= SURGE_THRESHOLD,
+        threshold: Number.isFinite(evidence.rvol) ? SURGE_THRESHOLD : null,
+        anomaly: Number.isFinite(evidence.rvol) && evidence.rvol >= SURGE_THRESHOLD,
         source: evidence.source,
         fetchedAt: evidence.fetchedAt,
         liquidityUsd: Number.isFinite(evidence.liquidityUsd) ? evidence.liquidityUsd : null,

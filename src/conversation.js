@@ -1,17 +1,15 @@
 import { shallowRef } from 'vue';
 import { fetchChat } from './data/market.js';
 import { assets as assetsRef, state, dispatch } from './state.js';
+import { resolveAssetSymbol } from './symbols.js';
 
 export const messages = shallowRef([]);
 export const sending = shallowRef(false);
 let sequence = 0;
 
-/** Same rule as the server: explicit symbol in the message wins, then current focus, then the first asset. */
+/** Same rule as the server: a named symbol or asset name wins, then focus, then the first asset. */
 export function resolveSymbol(message, fallback = null) {
-  const text = String(message || '').toUpperCase();
-  const hit = (assetsRef.value || []).find(asset => new RegExp(`\\b${asset.symbol}\\b`).test(text));
-  if (hit) return hit.symbol;
-  return fallback || assetsRef.value[0]?.symbol || 'SOL';
+  return resolveAssetSymbol(message, assetsRef.value || [], fallback);
 }
 
 const findingFrom = (result, symbol) => {

@@ -5,6 +5,7 @@ import { appendRun } from './journal.mjs';
 import { runExclusive } from './queue.mjs';
 import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
+import { resolveAssetSymbol } from '../../src/symbols.js';
 
 async function lastCompletedRun() {
   const dir = join(process.cwd(), '.si', 'runs');
@@ -39,11 +40,7 @@ const ALLOWED_REFS = [
 ];
 
 export function resolveSymbol(message, assets, fallback) {
-  const text = String(message || '').toUpperCase();
-  const hit = (assets || []).find(asset => new RegExp(`\\b${asset.symbol}\\b`).test(text));
-  if (hit) return hit.symbol;
-  if (fallback) return fallback;
-  return (assets && assets[0]?.symbol) || 'SOL';
+  return resolveAssetSymbol(message, assets, fallback);
 }
 
 export function buildChatPrompt(observation, message) {
@@ -69,9 +66,10 @@ export function buildChatPrompt(observation, message) {
     'Rules you must obey:',
     '1. Never write a number in a text block. Every numeric claim must be a metric block using an allowed source_ref.',
     '2. Use only source_refs listed above; unknown refs fail the whole answer.',
-    '3. Answer the user message directly, in English, using only this observation. If the evidence is insufficient, say so. Keep text blocks under 120 words.',
-    '4. No trading advice, no price targets, no buy or sell recommendations. Observation and evidence only.',
-    '5. Output JSON only: no prose, no markdown fences.',
+    '3. If a metric value is null in the observation, omit that metric block. If series is empty, omit the chart block. Never invent a value.',
+    '4. Answer the user message directly, in English, using only this observation. If the evidence is insufficient, say so. Keep text blocks under 120 words.',
+    '5. No trading advice, no price targets, no buy or sell recommendations. Observation and evidence only.',
+    '6. Output JSON only: no prose, no markdown fences.',
     '',
     `User message: ${String(message).slice(0, 400)}`,
     '',

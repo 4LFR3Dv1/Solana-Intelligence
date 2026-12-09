@@ -3,12 +3,13 @@
     <div class="evidence" data-testid="finding" :data-symbol="finding.symbol" :data-request="finding.id" :data-source="finding.source" :data-run="finding.runId">
       <div class="evidence-head">
         <strong>{{ finding.symbol }}</strong>
-        <span class="state" :class="{ hot: finding.anomaly }">{{ finding.anomaly ? 'SURGE' : 'QUIET' }}</span>
+        <span class="state" :class="{ hot: finding.anomaly }">{{ stateLabel }}</span>
       </div>
 
-      <div class="evidence-number">{{ finding.rvol.toFixed(2) }}<small>×</small></div>
-      <div class="evidence-threshold">RVOL · threshold ≥ {{ finding.threshold }}×</div>
-      <p class="evidence-verdict">{{ finding.anomaly ? 'Volume surge confirmed' : 'Volume within normal range' }}</p>
+      <div class="evidence-number">{{ rvolLabel }}<small v-if="Number.isFinite(finding.rvol)">×</small></div>
+      <div v-if="Number.isFinite(finding.rvol)" class="evidence-threshold">RVOL · threshold ≥ {{ finding.threshold }}×</div>
+      <div v-else class="evidence-threshold">RVOL unavailable · shallow feed</div>
+      <p class="evidence-verdict">{{ finding.anomaly ? 'Volume surge confirmed' : Number.isFinite(finding.rvol) ? 'Volume within normal range' : 'Volume evidence unavailable' }}</p>
 
       <template v-if="finding.document">
         <p v-if="finding.document.hypothesis" class="hypothesis" data-testid="hypothesis">{{ finding.document.hypothesis }}</p>
@@ -47,6 +48,11 @@ const props = defineProps({ finding: { type: Object, required: true } });
 defineEmits(['close']);
 
 const fetchedLabel = computed(() => props.finding.fetchedAt ? new Date(props.finding.fetchedAt).toLocaleString('en-US') : 'no timestamp');
+const rvolLabel = computed(() => Number.isFinite(props.finding.rvol) ? props.finding.rvol.toFixed(2) : '--');
+const stateLabel = computed(() => {
+  if (!Number.isFinite(props.finding.rvol)) return 'NO RVOL';
+  return props.finding.anomaly ? 'SURGE' : 'QUIET';
+});
 const metricBlocks = computed(() => (props.finding.document?.blocks ?? []).filter(block => block.type === 'metric').slice(0, 8));
 const chart = computed(() => (props.finding.document?.blocks ?? []).find(block => block.type === 'chart') ?? null);
 const bars = computed(() => {

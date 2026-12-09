@@ -32,7 +32,7 @@
 
       <div class="island-chat" data-testid="island-chat">
         <div ref="threadEl" class="island-thread" data-testid="island-thread">
-          <p v-if="!messages.length" class="thread-hint">Ask about an asset. The map follows the answer.</p>
+          <p v-if="!messages.length" class="thread-hint">Ask about any asset. The map follows the answer.</p>
           <div v-for="message in messages" :key="message.id" class="msg" :class="message.role">
             <template v-if="message.role === 'user'">
               <span class="msg-user">{{ message.text }}</span>
@@ -118,6 +118,9 @@ const timeLabel = computed(() => props.fetchedAt ? new Date(props.fetchedAt).toL
 async function submit() {
   const text = draft.value.trim();
   if (!text || sending.value) return;
+  // A conversation is global: keep the island open across focus changes.
+  pinned.value = true;
+  expanded.value = true;
   draft.value = '';
   await nextTick();
   resizeInput();
@@ -151,7 +154,7 @@ function enter() {
   armIdle();
 }
 function leave() {
-  if (!pinned.value && props.snapshot.phase === 'observing') expanded.value = false;
+  if (!pinned.value && !messages.value.length && props.snapshot.phase === 'observing') expanded.value = false;
   armIdle();
 }
 function toggle() {
@@ -166,7 +169,7 @@ watch(messages, async () => {
 }, { deep: true });
 watch(() => props.snapshot.phase, phase => {
   if (phase !== 'observing') expanded.value = true;
-  else if (!pinned.value) expanded.value = false;
+  else if (!pinned.value && !messages.value.length) expanded.value = false;
   armIdle();
 });
 
