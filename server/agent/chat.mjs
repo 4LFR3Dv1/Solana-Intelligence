@@ -52,6 +52,7 @@ export function buildChatPrompt(observation, message, memory = []) {
     market: observation.market,
     peers: observation.peers,
     series: observation.series,
+    news: observation.news ?? [],
     observationId: observation.observationId,
   };
   const memoryBrief = (memory ?? []).slice(0, 4).map(entry => ({
@@ -78,6 +79,7 @@ export function buildChatPrompt(observation, message, memory = []) {
     '4. Answer the user message directly, in English, using only this observation. If the evidence is insufficient, say so. Keep text blocks under 120 words.',
     '5. No trading advice, no price targets, no buy or sell recommendations. Observation and evidence only.',
     '6. Output JSON only: no prose, no markdown fences.',
+    '8. News and insights are host context. Do not quote numbers from them and do not treat them as price evidence.',
     ...(memoryBrief.length ? [
       '7. Host memory is a list of real autonomous investigations. Use it only when the user asks about past work; never invent past runs.',
     ] : []),
@@ -141,7 +143,8 @@ export async function chat({ message, symbol, assets = [] }) {
       });
       return {
         runId, symbol: target, document, observation,
-        route: completion.route, principal: completion.principal, usage: completion.usage,
+        route: completion.route, principal: completion.principal,
+        model: completion.model, usage: completion.usage,
       };
     } catch (error) {
       await appendRun({

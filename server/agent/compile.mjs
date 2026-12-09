@@ -85,6 +85,7 @@ export function compileInvestigation(raw, observation, { now = () => new Date().
         id,
         type: 'metric',
         source_ref: block.source_ref,
+        source: resolved.source ?? null,
         label: resolved.label,
         unit: resolved.unit,
         value: resolved.value,
@@ -95,7 +96,7 @@ export function compileInvestigation(raw, observation, { now = () => new Date().
       if (block.source_ref !== 'obs:series') throw new CompileError('source_ref_unknown', String(block.source_ref));
       if (!observation.series?.length) throw new CompileError('series_empty');
       const variant = block.variant === 'line' ? 'line' : 'bar';
-      return { id, type: 'chart', variant, source_ref: 'obs:series', x: 't', y: 'usd', points: observation.series };
+      return { id, type: 'chart', variant, source_ref: 'obs:series', source: '/coins/{id}/market_chart', x: 't', y: 'usd', points: observation.series };
     }
 
     throw new CompileError('block_type_unknown', String(block.type));

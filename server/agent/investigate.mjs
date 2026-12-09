@@ -27,6 +27,7 @@ export function buildPrompt(observation, trigger = null) {
     market: observation.market,
     peers: observation.peers,
     series: observation.series,
+    news: observation.news ?? [],
     observationId: observation.observationId,
   };
   const lines = [
@@ -46,6 +47,7 @@ export function buildPrompt(observation, trigger = null) {
     '4. No trading advice, no price targets, no recommendations to buy or sell. Observation and evidence only.',
     '5. Write hypothesis and text blocks in English.',
     '6. Output JSON only, no prose, no markdown fences.',
+    '7. News and insights are host context. Do not quote numbers from them and do not treat them as price evidence.',
   ];
   if (trigger) {
     lines.push(
@@ -125,7 +127,10 @@ export async function investigate(symbol, {
         document,
       };
       const file = await appendRun(record);
-      return { runId, file, route: completion.route, principal: completion.principal, usage: completion.usage, document, observation };
+      return {
+        runId, file, route: completion.route, principal: completion.principal,
+        model: completion.model, usage: completion.usage, document, observation,
+      };
     } catch (error) {
       const record = {
         ...base,

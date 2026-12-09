@@ -52,6 +52,7 @@ function publicMission(value) {
     document: value.document ?? null,
     observation: value.observation ?? null,
     usage: value.usage ?? null,
+    model: value.model ?? null,
     route: value.route ?? null,
     principal: value.principal ?? null,
     telegram: value.telegram ?? null,

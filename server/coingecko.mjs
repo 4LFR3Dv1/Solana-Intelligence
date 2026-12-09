@@ -1,5 +1,6 @@
 import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
+import { recordTrace } from './trace.mjs';
 
 const BASE = process.env.COINGECKO_BASE_URL || 'https://pro-api.coingecko.com/api/v3';
 const KEY = process.env.COINGECKO_API_KEY || '';
@@ -15,9 +16,19 @@ export const EVENT_TTL_MISSES = 3;
 const cache = new Map();
 const inflight = new Map();
 
-function cached(key, ttlMs, load) {
+function cached(key, ttlMs, load, meta = null) {
   const hit = cache.get(key);
-  if (hit && Date.now() - hit.at < ttlMs) return hit.value;
+  if (hit && Date.now() - hit.at < ttlMs) {
+    recordTrace({
+      endpoint: meta?.endpoint ?? key,
+      query: meta?.query ?? null,
+      status: 200,
+      ms: 0,
+      cache: 'cache',
+      assetId: meta?.assetId ?? null,
+    });
+    return hit.value;
+  }
   if (inflight.has(key)) return inflight.get(key);
   const promise = load().then(value => {
     cache.set(key, { at: Date.now(), value });
@@ -39,11 +50,13 @@ function release() {
   if (next) next();
 }
 
-export async function cg(path, params = {}) {
+export async function cg(path, params = {}, meta = {}) {
   if (!KEY) throw new Error('COINGECKO_API_KEY is not configured');
   const url = new URL(BASE + path);
   for (const [k, v] of Object.entries(params)) url.searchParams.set(k, String(v));
+  const query = url.searchParams.toString();
   await slot();
+  const started = Date.now();
   try {
     const res = await fetch(url, {
       headers: { 'x-cg-pro-api-key': KEY, accept: 'application/json' },
@@ -51,9 +64,40 @@ export async function cg(path, params = {}) {
     });
     if (!res.ok) {
       const body = await res.text().catch(() => '');
+      recordTrace({
+        endpoint: path,
+        query,
+        status: res.status,
+        ms: Date.now() - started,
+        cache: 'live',
+        assetId: meta.assetId ?? null,
+        error: body.slice(0, 120),
+      });
       throw new Error(`CoinGecko ${res.status} ${path}: ${body.slice(0, 200)}`);
     }
-    return await res.json();
+    const data = await res.json();
+    recordTrace({
+      endpoint: path,
+      query,
+      status: res.status,
+      ms: Date.now() - started,
+      cache: 'live',
+      assetId: meta.assetId ?? null,
+    });
+    return data;
+  } catch (error) {
+    if (!(error instanceof Error) || !error.message.startsWith('CoinGecko ')) {
+      recordTrace({
+        endpoint: path,
+        query,
+        status: 0,
+        ms: Date.now() - started,
+        cache: 'live',
+        assetId: meta.assetId ?? null,
+        error: String(error?.message ?? error).slice(0, 120),
+      });
+    }
+    throw error;
   } finally {
     release();
   }
@@ -123,6 +167,9 @@ export async function markets() {
         sparkline: downsample(row.sparkline_in_7d?.price ?? []),
         image: row.image,
       }));
+  }, {
+    endpoint: '/coins/markets',
+    query: `vs_currency=usd&category=${CATEGORY}&per_page=100`,
   });
 }
 
@@ -132,7 +179,7 @@ export async function rvolOf(id) {
       vs_currency: 'usd',
       days: 30,
       interval: 'daily',
-    });
+    }, { assetId: id });
     const points = (data.total_volumes || []).filter(([, v]) => Number.isFinite(v) && v > 0);
     const closed = points.length && points[points.length - 1][0] > Date.now() - 86_400_000
       ? points.slice(0, -1)
@@ -150,6 +197,10 @@ export async function rvolOf(id) {
       series: (data.total_volumes || []).slice(-15),
       basis: 'last closed 24h vs previous 7-day average',
     };
+  }, {
+    endpoint: `/coins/${id}/market_chart`,
+    query: 'vs_currency=usd&days=30&interval=daily',
+    assetId: id,
   });
 }
 
@@ -166,11 +217,11 @@ export async function liquidityOf(id) {
         community_data: 'false',
         developer_data: 'false',
         sparkline: 'false',
-      });
+      }, { assetId: id });
       address = coin?.platforms?.solana || null;
     }
     if (!address) return null;
-    const onchain = await cg(`/onchain/networks/solana/tokens/${address}`);
+    const onchain = await cg(`/onchain/networks/solana/tokens/${address}`, {}, { assetId: id });
     const attrs = onchain?.data?.attributes;
     if (!attrs) return null;
     return {
@@ -178,6 +229,10 @@ export async function liquidityOf(id) {
       reserveUsd: Number(attrs.total_reserve_in_usd) || null,
       volume24hUsd: Number(attrs.volume_usd?.h24) || null,
     };
+  }, {
+    endpoint: `/coins/${id}`,
+    query: 'localization=false&tickers=false&market_data=false',
+    assetId: id,
   });
 }
 
@@ -278,6 +333,52 @@ function buildVolumeProfile(week, buckets = 18) {
     bins[index].volume += point.volume;
   }
   return bins.map(bin => ({ price: Number(bin.price.toPrecision(6)), volume: Math.round(bin.volume) }));
+}
+
+const escapeRegex = text => String(text ?? '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const cleanText = text => String(text ?? '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 220);
+
+/** Real headlines and insights for one asset; host context, never invented. */
+export async function newsFor(asset) {
+  if (!asset?.id) return [];
+  const [news, insights] = await Promise.all([
+    cached(`news:${asset.id}`, 5 * 60_000, async () => {
+      const data = await cg('/news', { per_page: 8, page: 1, coin_id: asset.id }, { assetId: asset.id });
+      return Array.isArray(data) ? data : data?.data ?? [];
+    }, { endpoint: '/news', query: `coin_id=${asset.id}&per_page=8`, assetId: asset.id }),
+    cached('insights', 5 * 60_000, async () => {
+      const data = await cg('/insights', { per_page: 20, page: 1 }, { assetId: asset.id });
+      return Array.isArray(data) ? data : data?.data ?? [];
+    }, { endpoint: '/insights', query: 'per_page=20&page=1', assetId: asset.id }),
+  ]);
+
+  const related = item => {
+    if (Array.isArray(item?.related_coin_ids) && item.related_coin_ids.includes(asset.id)) return true;
+    const text = `${item?.title ?? ''} ${item?.description ?? ''}`;
+    return new RegExp(`\\b(${escapeRegex(asset.symbol)}|${escapeRegex(asset.name)})\\b`, 'i').test(text);
+  };
+
+  const entries = [
+    ...news.slice(0, 5).map(item => ({
+      kind: 'news',
+      title: cleanText(item.title),
+      url: item.url ?? null,
+      source: item.source_name ?? item.author ?? 'CoinGecko',
+      publishedAt: item.posted_at ?? item.updated_at ?? null,
+    })),
+    ...insights.filter(related).slice(0, 3).map(item => ({
+      kind: 'insight',
+      title: cleanText(item.title),
+      url: null,
+      source: 'CoinGecko Insights',
+      publishedAt: item.posted_at ?? null,
+    })),
+  ];
+
+  return entries
+    .filter(entry => entry.title)
+    .sort((a, b) => String(b.publishedAt).localeCompare(String(a.publishedAt)))
+    .slice(0, 6);
 }
 
 export async function aboutFor(symbol) {

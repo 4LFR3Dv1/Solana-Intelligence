@@ -36,6 +36,7 @@
         <span>{{ finding.source }} · {{ fetchedLabel }}</span>
         <span v-if="finding.runId">{{ finding.runId }}</span>
         <span v-if="finding.sources.length">{{ finding.sources.length }} CoinGecko sources</span>
+        <span v-if="callCount">{{ callCount }} calls / {{ traceMs }} ms</span>
       </footer>
     </div>
   </WidgetBase>
@@ -48,6 +49,8 @@ const props = defineProps({ finding: { type: Object, required: true } });
 defineEmits(['close']);
 
 const fetchedLabel = computed(() => props.finding.fetchedAt ? new Date(props.finding.fetchedAt).toLocaleString('en-US') : 'no timestamp');
+const callCount = computed(() => props.finding.trace?.length ?? 0);
+const traceMs = computed(() => (props.finding.trace ?? []).reduce((sum, call) => sum + (Number(call.ms) || 0), 0));
 const rvolLabel = computed(() => Number.isFinite(props.finding.rvol) ? props.finding.rvol.toFixed(2) : '--');
 const stateLabel = computed(() => {
   if (!Number.isFinite(props.finding.rvol)) return 'NO RVOL';

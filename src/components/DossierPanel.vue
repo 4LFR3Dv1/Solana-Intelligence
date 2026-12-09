@@ -376,14 +376,46 @@
         <section v-else class="pane">
           <template v-if="finding?.document">
             <p class="hypothesis">{{ finding.document.hypothesis }}</p>
+            <div class="receipt">
+              <div><span>Run</span><b>{{ finding.runId ?? '--' }}</b></div>
+              <div><span>Calls</span><b>{{ finding.trace?.length ?? 0 }}</b></div>
+              <div><span>Latency</span><b>{{ traceMs }} ms</b></div>
+              <div><span>Model</span><b>{{ shortModel(finding.model) }}</b></div>
+              <div><span>Tokens</span><b>{{ usageLabel }}</b></div>
+              <div><span>Observation</span><b>{{ finding.observationId ?? '--' }}</b></div>
+            </div>
+
+            <ul v-if="finding.trace?.length" class="trace">
+              <li v-for="(call, index) in finding.trace.slice(0, 12)" :key="index">
+                <span class="n">{{ index + 1 }}</span>
+                <span class="cache" :class="call.cache">{{ call.cache }}</span>
+                <span class="ep" :title="endpointLabel(call)">{{ call.endpoint }}</span>
+                <span class="ms">{{ call.ms }} ms</span>
+                <span class="status">{{ call.status ?? '--' }}</span>
+              </li>
+            </ul>
+            <p v-if="(finding.trace?.length ?? 0) > 12" class="trace-more">+{{ finding.trace.length - 12 }} more calls</p>
+
             <dl>
               <div v-for="block in finding.document.blocks.filter(b => b.type === 'metric')" :key="block.id">
-                <dt>{{ block.label }}</dt>
+                <dt>{{ block.label }}<small v-if="block.source" class="metric-source">{{ block.source }}</small></dt>
                 <dd>{{ metric(block) }}</dd>
               </div>
             </dl>
             <p class="sources">{{ finding.source }} · {{ finding.runId }}</p>
+
+            <template v-if="finding.news?.length">
+              <h3 class="pane-title">Context</h3>
+              <ul class="news">
+                <li v-for="(item, index) in finding.news.slice(0, 4)" :key="index">
+                  <a v-if="item.url" :href="item.url" target="_blank" rel="noreferrer">{{ item.title }}</a>
+                  <span v-else>{{ item.title }}</span>
+                  <small>{{ item.source }}<template v-if="item.publishedAt"> · {{ newsTime(item.publishedAt) }}</template></small>
+                </li>
+              </ul>
+            </template>
           </template>
+
           <div v-else class="empty-block">
             <p class="empty-title">No live finding in this session</p>
             <p class="empty">Ask Xenos in the island about {{ symbol }}. Completed runs stay in the journal.</p>
@@ -469,6 +501,19 @@ const tabs = computed(() => [
   { id: 'markets', label: 'Markets' },
   { id: 'evidence', label: 'Evidence' },
 ]);
+
+const traceMs = computed(() => (props.finding?.trace ?? []).reduce((sum, call) => sum + (Number(call.ms) || 0), 0));
+const usageLabel = computed(() => {
+  const usage = props.finding?.usage;
+  if (!usage) return '--';
+  return `${usage.input_tokens ?? '--'} in / ${usage.output_tokens ?? '--'} out`;
+});
+const shortModel = value => value ? String(value).split('/').pop() : '--';
+const endpointLabel = call => `${call.endpoint}${call.query ? `?${call.query}` : ''}`;
+const newsTime = value => {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? '--' : date.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+};
 
 async function loadAbout() {
   const symbol = props.symbol;
@@ -1099,5 +1144,23 @@ const tickerShare = ticker => {
 .trust-legend .green{color:var(--signal)}
 .trust-legend .yellow{color:var(--amber)}
 .trust-legend .red{color:var(--danger)}
+.receipt{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 10px;margin-top:12px;padding-top:8px;border-top:1px solid var(--line)}
+.receipt div{display:flex;align-items:baseline;justify-content:space-between;gap:6px;min-width:0}
+.receipt span{font-size:.44rem;letter-spacing:.1em;text-transform:uppercase;color:var(--dim)}
+.receipt b{font-size:.48rem;font-weight:400;color:var(--muted);font-variant-numeric:tabular-nums;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:9rem}
+.metric-source{display:block;margin-top:1px;font-size:.4rem;letter-spacing:.03em;color:var(--dim);text-transform:none}
+.trace{list-style:none;margin:6px 0 0;padding:0;max-height:180px;overflow-y:auto;flex:none}
+.trace li{display:grid;grid-template-columns:1rem 2.1rem minmax(0,1fr) 3rem 2rem;gap:5px;align-items:baseline;padding:3px 0;border-bottom:1px solid rgba(156,181,166,.08);font-size:.44rem}
+.trace .n{color:var(--dim)}
+.trace .cache{font-size:.4rem;letter-spacing:.06em;text-transform:uppercase;color:var(--dim)}
+.trace .cache.live{color:var(--signal)}
+.trace .ep{font-family:var(--font-mono);color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.trace .ms,.trace .status{text-align:right;color:var(--dim);font-variant-numeric:tabular-nums}
+.trace-more{margin:3px 0 0;font-size:.44rem;color:var(--dim)}
+.news{list-style:none;margin:4px 0 0;padding:0;display:flex;flex-direction:column;gap:6px}
+.news li{display:flex;flex-direction:column;gap:2px;padding-left:8px;border-left:1px solid var(--line)}
+.news a,.news span{color:var(--ink);text-decoration:none;font-size:.55rem;line-height:1.4}
+.news a:hover{color:var(--signal)}
+.news small{font-size:.44rem;color:var(--dim);letter-spacing:.04em}
 @media(max-width:1100px){.dossier{display:none}}
 </style>

@@ -194,6 +194,23 @@ dedupe/cooldown check and the chat prompt, so Xenos can answer what it
 investigated. Autonomous runs are journaled with `kind: "auto"`,
 `autonomous: true` and the triggering event.
 
+## Provenance and news
+
+Each observation now carries a host-side trace of the CoinGecko calls that
+produced the focal asset's evidence: endpoint, status, latency and `cache`/`live`.
+The Evidence tab shows the trace below the run receipt (run, calls, latency,
+model, tokens, observation). Each metric block also carries its source family;
+the floating evidence widget shows the call count and total latency.
+
+The real `/news` (coin-specific) and `/insights` feeds are fetched with the
+observation, cached for five minutes and filtered to the asset. They appear as
+`Context` in Evidence with source and time, and in the prompt as host context.
+The model may use them qualitatively; it may not quote numbers from them or
+treat them as price evidence. The trace records those calls too.
+
+Example: `chat_fe5b2b67f3a94e02` (SOL) used 9 traced calls, 488 ms, 1722 in /
+1261 out and four real headlines.
+
 ## Public Telegram
 
 Telegram is per observer, not tied to the owner. Each user connects their own
