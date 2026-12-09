@@ -8,3 +8,5 @@ dist/
 .si/runs/
 evidence/
 .vite/
+.si/memory.json
+.si/telegram.json

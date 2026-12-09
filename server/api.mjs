@@ -3,6 +3,11 @@ import { completeAgent } from './agent.mjs';
 import { investigate } from './agent/investigate.mjs';
 import { chat } from './agent/chat.mjs';
 import { runsFor } from './journal.mjs';
+import { startAutonomy, getAutonomyState, scanAutonomy, noteUserActivity } from './agent/autonomy.mjs';
+import { startTelegram, telegramStatus } from './telegram.mjs';
+
+void startTelegram();
+startAutonomy();
 
 const iconCache = new Map();
 
@@ -39,6 +44,20 @@ const readBody = async (req, limit = 16 * 1024) => {
 export async function handleApi(req, res) {
   const url = new URL(req.url, 'http://localhost');
 
+  if (url.pathname === '/api/autonomy') {
+    return json(res, 200, await getAutonomyState());
+  }
+
+  if (url.pathname === '/api/autonomy/scan') {
+    if (req.method !== 'POST') return json(res, 405, { error: 'method_not_allowed' });
+    if (process.env.SI_AUTONOMY_ALLOW_SCAN !== '1') return json(res, 403, { error: 'scan_disabled' });
+    return json(res, 200, await scanAutonomy({ force: true }));
+  }
+
+  if (url.pathname === '/api/telegram') {
+    return json(res, 200, await startTelegram());
+  }
+
   if (url.pathname === '/api/analyst/chat') {
     if (req.method !== 'POST') return json(res, 405, { error: 'method_not_allowed' });
     try {
@@ -52,6 +71,7 @@ export async function handleApi(req, res) {
       const message = typeof payload?.message === 'string' ? payload.message.trim().slice(0, 400) : '';
       if (!message) return json(res, 400, { error: 'message_required' });
       const symbol = typeof payload?.symbol === 'string' && /^[A-Za-z0-9]{2,12}$/.test(payload.symbol) ? payload.symbol.toUpperCase() : null;
+      noteUserActivity();
       const snap = await snapshot();
       const result = await chat({ message, symbol, assets: snap.assets });
       return json(res, 200, result);
@@ -75,6 +95,7 @@ export async function handleApi(req, res) {
       }
       const symbol = typeof payload?.symbol === 'string' ? payload.symbol.trim().toUpperCase() : '';
       if (!/^[A-Z0-9]{2,12}$/.test(symbol)) return json(res, 400, { error: 'symbol_required' });
+      noteUserActivity();
       const result = await investigate(symbol);
       return json(res, 200, result);
     } catch (error) {

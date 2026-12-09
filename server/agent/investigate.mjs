@@ -4,7 +4,7 @@ import { deriveIdempotencyKey, completeAgent, loadAgentConfig } from '../agent.m
 import { appendRun } from './journal.mjs';
 import { runExclusive } from './queue.mjs';
 
-const MAX_OUTPUT_TOKENS = 1600;
+const DEFAULT_MAX_OUTPUT_TOKENS = 6000;
 
 const ALLOWED_REFS = [
   'obs:market.price',
@@ -19,7 +19,7 @@ const ALLOWED_REFS = [
   'obs:series',
 ];
 
-export function buildPrompt(observation) {
+export function buildPrompt(observation, trigger = null) {
   const brief = {
     symbol: observation.symbol,
     fetchedAt: observation.fetchedAt,
@@ -29,7 +29,7 @@ export function buildPrompt(observation) {
     series: observation.series,
     observationId: observation.observationId,
   };
-  return [
+  const lines = [
     'You are the market analyst of Solana Intelligence. You receive one frozen observation and answer with ONE JSON object and nothing else.',
     '',
     `Schema: {"schema":"${SCHEMA}","symbol":"<symbol>","hypothesis":"<one paragraph, no digits>","blocks":[block...],"commands":[command...]}`,
@@ -46,13 +46,36 @@ export function buildPrompt(observation) {
     '4. No trading advice, no price targets, no recommendations to buy or sell. Observation and evidence only.',
     '5. Write hypothesis and text blocks in English.',
     '6. Output JSON only, no prose, no markdown fences.',
-    '',
-    'Observation:',
-    canonicalJson(brief),
-  ].join('\n');
+  ];
+  if (trigger) {
+    lines.push(
+      '',
+      'Recognition trigger (host-observed, real):',
+      canonicalJson({
+        id: trigger.id,
+        symbol: trigger.symbol,
+        type: trigger.type,
+        magnitude: trigger.magnitude,
+        quality: trigger.quality,
+        reason: trigger.reason,
+        firstSeen: trigger.firstSeen,
+        lastSeen: trigger.lastSeen,
+      }),
+      '',
+      'You were dispatched because this trigger was recognized. Assess whether the frozen observation supports it. If the evidence is insufficient, say so. Do not invent numbers.',
+    );
+  }
+  lines.push('', 'Observation:', canonicalJson(brief));
+  return lines.join('\n');
 }
 
-export async function investigate(symbol) {
+export async function investigate(symbol, {
+  trigger = null,
+  autonomous = false,
+  reasoningEffort = 'medium',
+  maxOutputTokens = DEFAULT_MAX_OUTPUT_TOKENS,
+  timeoutMs = 120_000,
+} = {}) {
   const startedAt = new Date().toISOString();
   const observation = await buildObservation(symbol);
   if (!observation) {
@@ -61,7 +84,7 @@ export async function investigate(symbol) {
     throw error;
   }
 
-  const prompt = buildPrompt(observation);
+  const prompt = buildPrompt(observation, trigger);
   const promptDigest = digest(prompt);
   const config = await loadAgentConfig();
   const idempotencyKey = deriveIdempotencyKey(observation.observationId, prompt, config.model);
@@ -69,6 +92,9 @@ export async function investigate(symbol) {
 
   const base = {
     runId,
+    kind: autonomous ? 'auto' : 'investigation',
+    autonomous,
+    event: trigger ?? null,
     symbol,
     observationId: observation.observationId,
     observation,
@@ -81,9 +107,10 @@ export async function investigate(symbol) {
   return runExclusive(async () => {
     try {
       const completion = await completeAgent(prompt, {
-        maxOutputTokens: MAX_OUTPUT_TOKENS,
+        maxOutputTokens,
         idempotencyKey,
-        timeoutMs: 90_000,
+        timeoutMs,
+        reasoningEffort,
       });
       const document = compileInvestigation(completion.text, observation);
       const record = {

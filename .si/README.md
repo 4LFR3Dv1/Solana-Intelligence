@@ -167,3 +167,48 @@ The bridge leaves provider streams that fail validation
 (`stream_validation: Unavailable`) in `Unknown`; the app surfaces the 502 and
 records the failed run in the journal instead of inventing a finding.
 
+## Autonomy and memory
+
+`server/agent/autonomy.mjs` is a single server-side director. It scans the real
+`/api/events` registry, picks the highest-quality event above
+`SI_AUTONOMY_MIN_QUALITY` (default `0.25`) and only starts when no user chat
+happened in the last two minutes, ten minutes passed since the last mission,
+fewer than four missions ran in the hour, and the event key
+(`evt_SYMBOL_TYPE`) was not investigated in the last hour.
+
+The mission is exposed at `/api/autonomy`:
+
+```text
+idle -> recognizing -> investigating -> finding -> dialogue -> idle
+```
+
+The client mirrors it: Xenos travels to the event's asset anchor, tethers while
+the LLMRouter works, the evidence widget materializes, an `UNPROMPTED` message
+appears in the island, and Xenos returns to the dock while the evidence remains.
+`SI_AUTONOMY=0` disables the director; `SI_AUTONOMY_ALLOW_SCAN=1` enables the
+rehearsal endpoint `POST /api/autonomy/scan`.
+
+Memory lives in `.si/memory.json` (gitignored): event key, symbol, type,
+quality, run, status and hypothesis. It survives restarts and feeds both the
+dedupe/cooldown check and the chat prompt, so Xenos can answer what it
+investigated. Autonomous runs are journaled with `kind: "auto"`,
+`autonomous: true` and the triggering event.
+
+## Public Telegram
+
+Telegram is per observer, not tied to the owner. Each user connects their own
+chat to a bot:
+
+1. Create a bot with `@BotFather` (`/newbot`), for example `XenosIntelBot`.
+2. Put the token in `.env.local` as `SI_TELEGRAM_BOT_TOKEN=...` and restart.
+3. The server calls `getMe`; the global strip shows `TELEGRAM @XenosIntelBot`.
+4. Users open `https://t.me/XenosIntelBot` and send `/start`. The server stores
+   their chat in `.si/telegram.json` (gitignored) and confirms the subscription.
+5. Every completed autonomous finding is broadcast to all registered chats;
+   `/stop` disconnects.
+
+The token stays server-side and is never bundled; the page only renders an
+anchor to the bot. For a deployed instance, set the token in the server
+environment and mount a volume for `.si/telegram.json` and `.si/memory.json`
+(or accept that observers must send `/start` again after a restart).
+

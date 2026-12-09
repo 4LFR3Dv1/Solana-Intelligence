@@ -201,6 +201,7 @@ onUnmounted(() => {
 .xenos[data-expression="finding"] .aura{opacity:1;animation:aura-pulse 1.1s ease-in-out infinite}
 .xenos[data-expression="finding"] .shell{animation:burst .9s cubic-bezier(.2,.8,.2,1)}
 .xenos[data-expression="resolved"]{--body:var(--signal-soft);--core:var(--brand-ink)}
+.xenos[data-expression="dialogue"]{--body:var(--signal);--core:var(--brand-ink)}
 .xenos[data-expression="resolved"] .petals{animation-duration:12s}
 .xenos[data-expression="error"],.xenos[data-expression="unavailable"]{--body:var(--dim);--core:#c9bda6}
 .xenos[data-expression="error"] .petals,.xenos[data-expression="unavailable"] .petals{animation-duration:40s}

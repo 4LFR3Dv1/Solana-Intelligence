@@ -34,6 +34,10 @@ export function derivePresence(snapshot, idle = false, attention = null) {
         label = `${snapshot.finding.anomaly ? 'Anomaly in sample: ' : 'No anomaly in sample: '}${focus}`;
       }
       break;
+    case 'dialogue':
+      expression = 'dialogue';
+      label = focus ? `Returned to the island: ${focus}` : 'Returned to the island';
+      break;
     case 'error':
       expression = 'error';
       label = 'Investigation interrupted';

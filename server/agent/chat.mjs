@@ -6,6 +6,7 @@ import { runExclusive } from './queue.mjs';
 import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { resolveAssetSymbol } from '../../src/symbols.js';
+import { recentMemory } from './memory.mjs';
 
 async function lastCompletedRun() {
   const dir = join(process.cwd(), '.si', 'runs');
@@ -43,7 +44,7 @@ export function resolveSymbol(message, assets, fallback) {
   return resolveAssetSymbol(message, assets, fallback);
 }
 
-export function buildChatPrompt(observation, message) {
+export function buildChatPrompt(observation, message, memory = []) {
   const brief = {
     symbol: observation.symbol,
     fetchedAt: observation.fetchedAt,
@@ -53,6 +54,13 @@ export function buildChatPrompt(observation, message) {
     series: observation.series,
     observationId: observation.observationId,
   };
+  const memoryBrief = (memory ?? []).slice(0, 4).map(entry => ({
+    symbol: entry.symbol,
+    type: entry.type,
+    investigatedAt: entry.investigatedAt,
+    status: entry.status,
+    hypothesis: typeof entry.hypothesis === 'string' ? entry.hypothesis.slice(0, 180) : null,
+  }));
   return [
     'You are the analyst living inside the Solana Intelligence island. The user is talking to you; answer as one continuous intelligence, not as a chatbot with a dashboard.',
     '',
@@ -70,8 +78,12 @@ export function buildChatPrompt(observation, message) {
     '4. Answer the user message directly, in English, using only this observation. If the evidence is insufficient, say so. Keep text blocks under 120 words.',
     '5. No trading advice, no price targets, no buy or sell recommendations. Observation and evidence only.',
     '6. Output JSON only: no prose, no markdown fences.',
+    ...(memoryBrief.length ? [
+      '7. Host memory is a list of real autonomous investigations. Use it only when the user asks about past work; never invent past runs.',
+    ] : []),
     '',
     `User message: ${String(message).slice(0, 400)}`,
+    ...(memoryBrief.length ? ['', 'Host memory:', canonicalJson(memoryBrief)] : []),
     '',
     'Observation:',
     canonicalJson(brief),
@@ -104,7 +116,8 @@ export async function chat({ message, symbol, assets = [] }) {
     throw error;
   }
 
-  const prompt = buildChatPrompt(observation, message);
+  const memory = await recentMemory(4).catch(() => []);
+  const prompt = buildChatPrompt(observation, message, memory);
   const config = await loadAgentConfig();
   const idempotencyKey = deriveIdempotencyKey(observation.observationId, prompt, config.model);
   const startedAt = new Date().toISOString();

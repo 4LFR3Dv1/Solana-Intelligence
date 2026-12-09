@@ -22,7 +22,7 @@ if (!dist) throw Error('dist/index.html missing — run npm run build first');
 const server = spawn(
   process.execPath,
   ['node_modules/vite/bin/vite.js', 'preview', '--host', '127.0.0.1', '--port', '4173', '--strictPort'],
-  { stdio: 'inherit' },
+  { stdio: 'inherit', env: { ...process.env, SI_AUTONOMY: '0' } },
 );
 let browser;
 

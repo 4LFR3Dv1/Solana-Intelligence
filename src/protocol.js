@@ -67,6 +67,10 @@ export function transition(state, command, assets) {
       next.filter = 'all';
       break;
 
+    case 'return_to_island':
+      if (next.phase === 'finding') next.phase = 'dialogue';
+      break;
+
     case 'open_widget':
       if (!allowedWidgets.has(command.widget)) throw Error('Unknown widget');
       if (command.widget === 'asset_evidence' && !next.finding) throw Error('No finding');

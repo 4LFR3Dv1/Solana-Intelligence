@@ -16,6 +16,7 @@ export const fetchEvents = () => getJson('/api/events');
 export const fetchAssetDetail = symbol => getJson(`/api/asset/${encodeURIComponent(symbol)}`);
 export const fetchRuns = symbol => getJson(`/api/runs/${encodeURIComponent(symbol)}`);
 export const fetchAbout = symbol => getJson(`/api/about/${encodeURIComponent(symbol)}`);
+export const fetchAutonomy = () => getJson('/api/autonomy');
 
 export const fetchInvestigation = async symbol => {
   const res = await fetch('/api/analyst/investigate', {

@@ -41,7 +41,7 @@
     </section>
 
     <DossierPanel :symbol="focusSymbol" :asset="focusAsset" :finding="state.finding" :events="events" />
-    <XenosLayer />
+    <XenosLayer :events="events" />
   </main>
 </template>
 
@@ -59,6 +59,7 @@ import XenosLayer from './components/XenosLayer.vue';
 import { assets, state, visible, reference, dispatch, start, stop } from './state.js';
 import { fetchEvents } from './data/market.js';
 import { loadIcons } from './icons.js';
+import { startAutonomy, stopAutonomy } from './autonomy.js';
 
 const attention = shallowRef(null);
 const events = ref([]);
@@ -100,10 +101,12 @@ watch(assets, list => {
 onMounted(() => {
   start();
   loadEvents();
+  startAutonomy();
   eventsTimer = setInterval(loadEvents, 60_000);
 });
 onUnmounted(() => {
   stop();
+  stopAutonomy();
   clearInterval(eventsTimer);
 });
 </script>

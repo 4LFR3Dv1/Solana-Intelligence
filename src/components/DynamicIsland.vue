@@ -41,11 +41,16 @@
               <span class="msg-error">{{ message.error }}</span>
             </template>
             <template v-else>
+              <span v-if="message.auto" class="msg-auto">UNPROMPTED</span>
               <p v-if="message.document.hypothesis && !message.document.blocks.some(block => block.type === 'text')" class="msg-text">{{ message.document.hypothesis }}</p>
               <template v-for="block in message.document.blocks" :key="block.id">
                 <p v-if="block.type === 'text'" class="msg-text">{{ block.content }}</p>
                 <span v-else-if="block.type === 'metric'" class="chip">{{ block.label }} {{ formatBlock(block) }}</span>
               </template>
+              <p v-if="message.delivery" class="msg-delivery">
+                {{ deliveryText(message.delivery) }}
+                <a v-if="message.delivery.botUsername" :href="`https://t.me/${message.delivery.botUsername}`" target="_blank" rel="noreferrer">Connect Telegram</a>
+              </p>
             </template>
           </div>
           <div v-if="sending" class="msg agent thinking">Xenos is reading the market…</div>
@@ -102,14 +107,17 @@ const phaseText = computed(() => ({
   investigating: 'INVESTIGATING',
   finding: 'ANOMALY',
   resolved: 'NO ANOMALY',
+  dialogue: 'RETURNED',
   error: 'FAILURE',
   unavailable: 'UNAVAILABLE',
 }[presence.value.expression] ?? 'OBSERVING'));
 const statusLabel = computed(() => props.snapshot.status === 'ready' ? 'LIVE' : props.snapshot.status === 'error' ? 'ERROR' : 'SYNC');
 const away = computed(() => props.snapshot.phase === 'investigating' || (props.snapshot.phase === 'finding' && props.snapshot.widgets.includes('asset_evidence')));
+const autonomous = computed(() => String(props.snapshot.investigation?.id ?? '').startsWith('auto_'));
 watch([expanded, idle], () => bumpLayout());
+const focusAsset = computed(() => (props.assets ?? []).find(asset => asset.symbol === props.snapshot.focus));
 const priceLabel = computed(() => {
-  const value = Number(props.reference);
+  const value = Number(focusAsset.value?.price ?? props.reference);
   if (!Number.isFinite(value) || value <= 0) return '--';
   return value >= 1 ? `$${value.toFixed(2)}` : `$${value.toPrecision(4)}`;
 });
@@ -135,6 +143,14 @@ function resizeInput() {
   if (!element) return;
   element.style.height = 'auto';
   element.style.height = `${Math.min(96, Math.max(52, element.scrollHeight))}px`;
+}
+function deliveryText(delivery) {
+  if (!delivery) return '';
+  if (delivery.configured === false) return 'Telegram is not configured.';
+  if (delivery.total && delivery.sent) return `Published to ${delivery.sent} Telegram ${delivery.sent === 1 ? 'chat' : 'chats'}.`;
+  if (delivery.reason === 'no_subscribers') return 'Telegram connected, but no subscribers yet.';
+  if (delivery.reason === 'publish_failed') return 'Telegram publication failed.';
+  return 'Publication pending.';
 }
 function formatBlock(block) {
   const value = block.value;
@@ -168,8 +184,14 @@ watch(messages, async () => {
   if (threadEl.value) threadEl.value.scrollTop = threadEl.value.scrollHeight;
 }, { deep: true });
 watch(() => props.snapshot.phase, phase => {
-  if (phase !== 'observing') expanded.value = true;
-  else if (!pinned.value && !messages.value.length) expanded.value = false;
+  if (phase === 'investigating' && autonomous.value && !pinned.value && !messages.value.length) {
+    // Leave the field visible while Xenos is traveling and tethered to the event.
+    expanded.value = false;
+  } else if (phase !== 'observing') {
+    expanded.value = true;
+  } else if (!pinned.value && !messages.value.length) {
+    expanded.value = false;
+  }
   armIdle();
 });
 
@@ -191,6 +213,9 @@ onUnmounted(() => clearTimeout(timer));
 .xenos-socket{position:absolute;left:9px;top:50%;transform:translateY(-50%);width:52px;height:52px;border:1px dashed var(--line);border-radius:12px;opacity:.5;z-index:2;pointer-events:none}
 .xenos-socket.at-expanded{top:12px;transform:none;left:12px}
 .island-away{margin-left:auto;color:var(--signal);font-size:.5rem;letter-spacing:.14em;text-transform:uppercase}
+.msg-auto{display:inline-block;margin-bottom:4px;color:var(--signal);font-size:.48rem;letter-spacing:.16em;text-transform:uppercase}
+.msg-delivery{margin:6px 0 0;color:var(--dim);font-size:.5rem;letter-spacing:.06em}
+.msg-delivery a{margin-left:6px;color:var(--brand-accent);text-decoration:none;border-bottom:1px solid var(--line-hot)}
 
 .island-collapsed{display:flex;align-items:center;gap:10px;padding:0 1rem 0 60px;height:100%}
 .logo-text{font-weight:500;font-size:13px;color:var(--signal);letter-spacing:.18em}

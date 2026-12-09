@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { fetchGlobal } from '../data/market.js';
+import { autonomy } from '../autonomy.js';
 
 const global = ref(null);
 const error = ref(null);
@@ -37,6 +38,16 @@ const timeLabel = computed(() => global.value?.fetchedAt ? new Date(global.value
       <small>{{ error ? 'DEGRADED' : 'LIVE' }} · {{ timeLabel }}</small>
     </div>
 
+    <a
+      v-if="autonomy.telegram?.botUsername"
+      class="telegram"
+      :href="`https://t.me/${autonomy.telegram.botUsername}`"
+      target="_blank"
+      rel="noreferrer"
+    >
+      <span>Telegram</span> @{{ autonomy.telegram.botUsername }}<em v-if="autonomy.telegram.subscribers"> · {{ autonomy.telegram.subscribers }}</em>
+    </a>
+
     <dl class="metrics">
       <div><dt>Market cap</dt><dd>{{ fmtUsd(global?.marketCap) }}</dd></div>
       <div><dt>Volume 24h</dt><dd>{{ fmtUsd(global?.volume24h) }}</dd></div>
@@ -59,6 +70,11 @@ const timeLabel = computed(() => global.value?.fetchedAt ? new Date(global.value
 .brand{display:flex;align-items:center;gap:9px;letter-spacing:.14em}
 .brand strong{font-weight:500;color:var(--brand-ink)}
 .brand small{color:var(--muted);font-size:.5rem;letter-spacing:.12em}
+.telegram{display:flex;align-items:center;gap:6px;color:var(--dim);font-size:.5rem;letter-spacing:.1em;text-transform:uppercase;text-decoration:none;border-bottom:1px solid transparent;white-space:nowrap}
+.telegram span{color:var(--muted)}
+.telegram em{font-style:normal;color:var(--signal)}
+.telegram:hover{color:var(--signal);border-bottom-color:var(--line-hot)}
+@media(max-width:1100px){.telegram{display:none}}
 .pulse{width:7px;height:7px;border-radius:50%;background:var(--signal);box-shadow:0 0 8px var(--signal);animation:pulse 2s ease-in-out infinite}
 @keyframes pulse{0%,100%{opacity:1}50%{opacity:.45}}
 .metrics{display:flex;gap:26px;margin:0;margin-left:auto}

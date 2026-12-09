@@ -12,7 +12,7 @@ export function resolveSymbol(message, fallback = null) {
   return resolveAssetSymbol(message, assetsRef.value || [], fallback);
 }
 
-const findingFrom = (result, symbol) => {
+export const findingFrom = (result, symbol) => {
   const market = result.observation?.market ?? {};
   return {
     symbol: result.document?.symbol ?? symbol,
