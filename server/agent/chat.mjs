@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { findAssetSymbol, resolveAssetSymbol } from '../../src/symbols.js';
 import { isMarketQuestion } from '../../src/market-intent.js';
 import { recentMemory } from './memory.mjs';
+import { createTextBlockExtractor } from './stream.mjs';
 
 async function lastCompletedRun() {
   const dir = join(process.cwd(), '.si', 'runs');
@@ -162,11 +163,17 @@ export async function chat({ message, symbol, assets = [], onStage = null }) {
     try {
       await onStage?.({ stage: 'queued' });
       await onStage?.({ stage: 'router', model: config.model });
+      const extractor = createTextBlockExtractor();
       const completion = await completeAgent(prompt, {
         maxOutputTokens: MAX_OUTPUT_TOKENS,
         idempotencyKey,
         timeoutMs: CHAT_TIMEOUT_MS,
         reasoningEffort: REASONING_EFFORT,
+        onDelta: delta => {
+          const text = extractor.push(delta);
+          if (!text) return;
+          try { onStage?.({ stage: 'token', delta: text }); } catch { /* keep the run alive */ }
+        },
       });
       const document = compileInvestigation(completion.text, observation);
       await onStage?.({ stage: 'compiled', blocks: document.blocks.length });

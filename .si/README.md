@@ -219,6 +219,10 @@ The island is a real run console, not a black box:
   headline counts), `waiting for the LLMRouter`, `LLMRouter · model`, and
   `compiling · blocks`. The latest stage is shown while waiting; the message
   keeps the full stage list and the run duration.
+- The model's first text block is extracted from the streaming JSON on the
+  server and forwarded as `token` events. The island renders a live agent bubble
+  that grows token by token, then replaces that same message with the compiled
+  finding and metric chips.
 - Every metric chip is clickable. It opens the matching CoinGecko calls inline
   with `cache`/`live`, endpoint, latency and status; the full trace remains in
   Evidence. Chips use the source family and `source_ref` as the match key.

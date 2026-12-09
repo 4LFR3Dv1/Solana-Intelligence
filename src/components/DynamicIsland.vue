@@ -37,6 +37,9 @@
             <template v-if="message.role === 'user'">
               <span class="msg-user">{{ message.text }}</span>
             </template>
+            <template v-else-if="message.streaming">
+              <p class="msg-text msg-streaming">{{ message.text }}<span class="stream-caret"></span></p>
+            </template>
             <template v-else-if="message.error">
               <span class="msg-error">{{ message.error }}</span>
             </template>
@@ -308,6 +311,9 @@ onUnmounted(() => clearTimeout(timer));
 .msg.agent{align-self:flex-start;color:var(--ink)}
 .msg.thinking{color:var(--brand-accent);font-style:italic}
 .msg-text{margin:0 0 4px}
+.msg-streaming{white-space:pre-wrap}
+.stream-caret{display:inline-block;width:1px;height:11px;margin-left:1px;vertical-align:-1px;background:var(--signal);animation:stream-blink 1s steps(1) infinite}
+@keyframes stream-blink{0%,45%{opacity:1}46%,100%{opacity:0}}
 .msg-error{color:var(--danger)}
 .msg-user{color:var(--brand-ink)}
 .chip{display:inline-block;margin:2px 4px 0 0;padding:2px 6px;border:1px solid var(--line);border-radius:2px;font-size:10px;letter-spacing:.04em;color:var(--brand-accent);background:transparent}

@@ -11,7 +11,7 @@ function loadHistory() {
   try {
     const list = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
     return Array.isArray(list)
-      ? list.filter(item => item && (item.role === 'user' || item.role === 'agent')).slice(-12)
+      ? list.filter(item => item && !item.streaming && (item.role === 'user' || item.role === 'agent')).slice(-12)
       : [];
   } catch {
     return [];
@@ -80,7 +80,12 @@ export async function send(text) {
   const symbol = market ? 'MARKET' : (named ?? state.value.focus ?? assetsRef.value?.[0]?.symbol ?? 'SOL');
   const requestId = `chat-${++sequence}`;
 
-  messages.value = [...messages.value, { id: `u${sequence}`, role: 'user', text: message }];
+  const liveId = `s${sequence}`;
+  messages.value = [
+    ...messages.value,
+    { id: `u${sequence}`, role: 'user', text: message },
+    { id: liveId, role: 'agent', streaming: true, text: '' },
+  ];
   pending.value = { symbol: market ? 'the market' : symbol, message };
   sending.value = true;
   if (!market) dispatch({ type: 'start_investigation', symbol, requestId });
@@ -88,12 +93,20 @@ export async function send(text) {
   try {
     const stages = [];
     const result = await fetchChatStream({ message, symbol }, stage => {
+      if (stage.stage === 'token') {
+        const delta = stage.delta ?? '';
+        if (!delta) return;
+        messages.value = messages.value.map(item =>
+          item.id === liveId ? { ...item, text: `${item.text ?? ''}${delta}` } : item,
+        );
+        return;
+      }
       stages.push(stage);
       pending.value = { ...pending.value, stage };
     });
-    messages.value = [...messages.value, {
-      id: `a${sequence}`,
-      role: 'agent',
+    messages.value = messages.value.map(item => item.id === liveId ? {
+      ...item,
+      streaming: false,
       symbol: result.document?.symbol ?? symbol,
       runId: result.runId,
       document: result.document,
@@ -103,7 +116,7 @@ export async function send(text) {
       usage: result.usage ?? null,
       durationMs: result.durationMs ?? null,
       stages,
-    }];
+    } : item);
     if (!market) {
       try { dispatch({ type: 'resolve_investigation', requestId, finding: findingFrom(result, symbol) }); }
       catch { /* the answer is valid; a stale state command must not fail the chat */ }
@@ -112,12 +125,11 @@ export async function send(text) {
       }
     }
   } catch (error) {
-    messages.value = [...messages.value, {
-      id: `e${sequence}`,
-      role: 'agent',
-      error: error instanceof Error ? error.message : String(error),
-    }];
-    if (!market) dispatch({ type: 'fail_investigation', requestId, error: error instanceof Error ? error.message : String(error) });
+    const text = error instanceof Error ? error.message : String(error);
+    messages.value = messages.value.map(item => item.id === liveId
+      ? { ...item, streaming: false, error: text }
+      : item);
+    if (!market) dispatch({ type: 'fail_investigation', requestId, error: text });
   } finally {
     sending.value = false;
     pending.value = null;

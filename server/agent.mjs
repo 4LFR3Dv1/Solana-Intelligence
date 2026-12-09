@@ -60,7 +60,46 @@ export function deriveIdempotencyKey(observationId, prompt, model) {
   return 'si-' + createHash('sha256').update(`${observationId}\n${model}\n${prompt}`).digest('hex').slice(0, 40);
 }
 
-async function post(prompt, config, { callId, maxOutputTokens, timeoutMs, recoverOnly = false, reasoningEffort = null }) {
+async function readSse(response, onDelta) {
+  const reader = response.body?.getReader();
+  if (!reader) return parseSse(await response.text());
+  const decoder = new TextDecoder();
+  const frames = [];
+  let buffer = '';
+  const handleLine = line => {
+    const clean = line.replace(/\r$/, '');
+    if (!clean.startsWith('data:')) return;
+    const data = clean.slice(5).trim();
+    if (!data) return;
+    if (data === '[DONE]') {
+      frames.push({ type: 'done' });
+      return;
+    }
+    try {
+      const frame = JSON.parse(data);
+      frames.push(frame);
+      if (frame?.type === 'response.output_text.delta' && typeof frame.delta === 'string') {
+        try { onDelta(frame.delta); } catch { /* the caller can stop rendering without stopping the run */ }
+      }
+    } catch {
+      // Ignore non-JSON keepalive lines.
+    }
+  };
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    let index;
+    while ((index = buffer.indexOf('\n')) >= 0) {
+      handleLine(buffer.slice(0, index));
+      buffer = buffer.slice(index + 1);
+    }
+  }
+  if (buffer) handleLine(buffer);
+  return frames;
+}
+
+async function post(prompt, config, { callId, maxOutputTokens, timeoutMs, recoverOnly = false, reasoningEffort = null, onDelta = null }) {
   const body = {
     model: config.model,
     input: [
@@ -94,6 +133,7 @@ async function post(prompt, config, { callId, maxOutputTokens, timeoutMs, recove
       error.status = response.status;
       throw error;
     }
+    if (onDelta) return readSse(response, onDelta);
     return parseSse(await response.text());
   } catch (error) {
     if (error?.name === 'TimeoutError' || error?.name === 'AbortError') {
@@ -103,7 +143,7 @@ async function post(prompt, config, { callId, maxOutputTokens, timeoutMs, recove
   }
 }
 
-export async function completeAgent(prompt, { maxOutputTokens = 1024, idempotencyKey, timeoutMs = 60_000, reasoningEffort = null } = {}) {
+export async function completeAgent(prompt, { maxOutputTokens = 1024, idempotencyKey, timeoutMs = 60_000, reasoningEffort = null, onDelta = null } = {}) {
   if (typeof prompt !== 'string' || prompt.trim() === '') {
     throw new Error('prompt is required');
   }
@@ -112,7 +152,7 @@ export async function completeAgent(prompt, { maxOutputTokens = 1024, idempotenc
     throw new Error(`${config.bridge_token_env} is not configured`);
   }
   const callId = idempotencyKey || deriveIdempotencyKey('adhoc', prompt, config.model);
-  const options = { callId, maxOutputTokens, timeoutMs, reasoningEffort };
+  const options = { callId, maxOutputTokens, timeoutMs, reasoningEffort, onDelta };
 
   let frames = await post(prompt, config, options);
   let terminal = terminalResponse(frames);
@@ -121,7 +161,7 @@ export async function completeAgent(prompt, { maxOutputTokens = 1024, idempotenc
   // A stream can end before the terminal event. The contract forbids re-execution:
   // recover the settled material for the same call id instead of issuing a new inference.
   if (!terminal) {
-    const recovery = await post(prompt, config, { ...options, timeoutMs: 45_000, recoverOnly: true }).catch(() => null);
+    const recovery = await post(prompt, config, { ...options, timeoutMs: 45_000, recoverOnly: true, onDelta: null }).catch(() => null);
     const recoveredTerminal = terminalResponse(recovery ?? []);
     if (recoveredTerminal) {
       frames = recovery;
