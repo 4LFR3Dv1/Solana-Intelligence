@@ -1,10 +1,44 @@
+<div align="center">
+<img src="public/brand/xenos-112.webp" width="76" alt="Xenos">
+
 # Solana Intelligence
 
-[Watch the 2:36 pitch](https://youtu.be/sKp1KAu-Ilo) · [Judge walkthrough](https://solanaintelligence.pro/judges.html) · [Slide deck](docs/pitch/Deck.pdf) · [One-page brief](docs/pitch/Brief.pdf)
+**A friend sends you a token. What happened to its price, and what could $10 buy?**
 
-[Website](https://solanaintelligence.pro/) · [Launch the terminal](https://app.solanaintelligence.pro/) · [Developer catalog](https://solanaintelligence.pro/developers) · [Payment Explorer](https://solanaintelligence.pro/explorer)
+[![Data by CoinGecko](https://img.shields.io/badge/Data-CoinGecko-ace874?style=flat-square)](https://www.coingecko.com/)
+[![Solana mainnet](https://img.shields.io/badge/Solana-Mainnet-9b7aff?style=flat-square)](https://app.solanaintelligence.pro/)
+[![Jupiter quotes](https://img.shields.io/badge/Quotes-Jupiter-67dfc1?style=flat-square)](https://jup.ag/)
+[![Node 24](https://img.shields.io/badge/Node-24-6797ec?style=flat-square)](#run-locally)
 
-**How much SOL can 10 USDC buy, and what could I lose?** A first-time buyer can replay the price move, see how far SOL fell from a recent high and inspect a Jupiter quote before connecting a wallet.
+[**▶ Watch the pitch · 2:36**](https://youtu.be/sKp1KAu-Ilo) · [**Judge walkthrough**](https://solanaintelligence.pro/judges.html) · [**Open the terminal**](https://app.solanaintelligence.pro/)
+
+<a href="https://youtu.be/sKp1KAu-Ilo"><img src="docs/pitch/flow.gif" width="800" alt="Play the full pitch on YouTube. Preview of Xenos following SOL through the Market Flow replay."></a>
+
+[Captioned preview · 49s](https://solanaintelligence.pro/judges.html#preview) · [Still image](docs/screenshots/market-flow.png) · [Slides](docs/pitch/Deck.pdf) · [Brief](docs/pitch/Brief.pdf) · [Launch post](https://x.com/byrenanmelo/status/2132568487877046469)
+
+</div>
+
+## From a price alert to a decision
+
+| Start here | What you can check |
+| --- | --- |
+| [Telegram](https://t.me/solanaintelligence_bot?start=SOL) | Ask Xenos about SOL. Choose which moves should bring you back. |
+| [Market Flow](https://app.solanaintelligence.pro/) | Replay the price history and inspect the evidence behind a drawdown. |
+| [Wallet](https://app.solanaintelligence.pro/?wallet=1) | Read mainnet SOL, SPL and Token-2022 holdings. Linking an address requires a separate ownership signature. |
+| [Assisted trade](https://app.solanaintelligence.pro/?trade=solana) | Compare estimated and minimum outputs. Execution requires simulation, limits and a wallet signature. |
+| [Public MCP](https://solanaintelligence.pro/mcp) | Query market data from a compatible client with read-only tools. |
+
+> [!NOTE]
+> CoinGecko supplied the observations and Jupiter returned the quote. The video uses two simulated x402 payments and one simulated swap. No funds moved.
+
+<details>
+<summary><b>Hosted product and public source code compared</b></summary>
+
+The [public edition](https://github.com/4LFR3Dv1/Solana-Intelligence) includes the terminal, market research, wallet inventory, Jupiter previews, creator marketplace and a local MCP adapter. The hosted service also runs Telegram delivery, the Mini App and the remote MCP endpoint. Commercial pricing, referrals and treasury reconciliation stay private.
+
+</details>
+
+[Setup](#run-locally) · [Screenshots](#see-the-workflow) · [CoinGecko](#how-coingecko-api-is-used) · [Solana](#how-solana-is-used) · [Verification](#verification) · [Developer catalog](https://solanaintelligence.pro/developers)
 
 ## Try it as a judge
 
@@ -47,16 +81,14 @@ Open the [landing page](http://127.0.0.1:4173/) or go straight to the [terminal]
 
 ## See the workflow
 
-Follow SOL from the first movement to a swap estimate. These three captures show read-only requests. Market data is [provided by CoinGecko](https://www.coingecko.com/) and the swap estimate comes from Jupiter.
+[CoinGecko](https://www.coingecko.com/) supplies the price history. Compare the data offer with the Jupiter estimate below.
 
-![Xenos following SOL alongside other watched assets in Market Flow](docs/screenshots/market-flow.png)
+| 01 · Inspect the data cost | 02 · Check the swap estimate |
+| --- | --- |
+| ![CoinGecko offer for 0.005 USDC](docs/screenshots/research.png) | ![Jupiter quote for 10 USDC with minimum output and fees](docs/screenshots/quote.png) |
 
 <details>
-<summary>Inspect the data offer, swap preview and simulated creator sale</summary>
-
-![SOL research with a 0.005 USDC CoinGecko x402 offer awaiting approval](docs/screenshots/research.png)
-
-![Jupiter preview for 10 USDC with estimated SOL, minimum received, fees and price impact](docs/screenshots/quote.png)
+<summary>03 · Inspect the simulated creator sale and retry</summary>
 
 The last capture shows a local simulation. An external TypeScript agent bought a volume report and retried its request. Studio recorded one sale. No funds moved.
 
