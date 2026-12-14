@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import bs58 from 'bs58';
 import { getTransactionDecoder } from '@solana/kit';
 import { check } from './space.mjs';
-import { currentReview, SOL } from './trades.mjs';
+import { currentReview, checkTradeCap, SOL } from './trades.mjs';
 import { signedBy, solanaRpc } from './economy/solana.mjs';
 import { network, jupiterQuote, simulate, units } from './jupiter.mjs';
 
@@ -102,6 +102,7 @@ export function nativeSwaps({
     const q = currentReview(s, owner, id);
     check(q.mint, 'Missing Solana mint', 409);
     if (build) {
+      checkTradeCap(s,owner,q);
       check(enabled(), 'Native execution disabled', 403);
       check(
         q.wallet && s.one('SELECT address FROM wallets WHERE owner=?', owner)?.address === q.wallet,

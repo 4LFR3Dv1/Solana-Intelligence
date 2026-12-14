@@ -19,6 +19,7 @@ export const defaults = () => ({
   monitor: true,
   investigate: true,
   researchCap: 0,
+  tradeCap: 0,
   assist: true,
   threshold: 4,
 });

@@ -77,6 +77,7 @@ export async function submit(action, fields = {}) {
   const next = await request('', { ...fields, action });
   if (
     [
+      'balances',
       'challenge',
       'review',
       'offerData',

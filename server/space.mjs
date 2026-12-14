@@ -15,6 +15,8 @@ export function check(ok, message = 'Invalid request', status = 400) {
 function settings(input) {
   check(input && typeof input === 'object');
   const { name, color, voice, bio, assets, widgets, mirror, monitor, investigate, assist, threshold } = input;
+  const tradeCap = input.tradeCap ?? 0;
+  check(Number.isSafeInteger(tradeCap) && (tradeCap === 0 || (tradeCap>=100 && tradeCap<=100000000)), 'Invalid per-trade limit');
   const researchCap = input.researchCap ?? 0;
   check([0, 5000, 25000, 100000, 500000, 1000000].includes(researchCap), 'Invalid data purchase limit');
   check(
@@ -56,6 +58,7 @@ function settings(input) {
     mirror,
     monitor,
     investigate,
+    tradeCap,
     researchCap: investigate ? researchCap : 0,
     assist,
     threshold,

@@ -1,8 +1,9 @@
 <script setup>
 import { getWallets } from '@wallet-standard/app';
 import { assets } from '../state.js';
+import Funds from './Funds.vue';
 import { usd } from '../presence.js';
-import { computed, shallowRef, onUnmounted } from 'vue';
+import { computed, ref, shallowRef, onUnmounted } from 'vue';
 import bs58 from 'bs58';
 import { me, pending, submit, task, info } from '../presence.js';
 
@@ -13,15 +14,24 @@ const positions = computed(() =>
   }),
 );
 const portfolio = computed(() => positions.value.reduce((sum, h) => sum + h.value, me.value.cents / 100));
+const guest = ref(null);
 const registry = getWallets();
 const list = shallowRef([]);
-const legacy = window.phantom?.solana ?? window.solana;
 function find() {
+  const legacy = window.phantom?.solana ?? window.solana;
   list.value = registry
     .get()
-    .filter((w) => w.features['standard:connect'] && w.features['solana:signMessage']);
-  if (legacy?.signMessage && !list.value.length)
-    list.value.push({ name: 'Browser wallet', injected: legacy });
+    .filter(
+      (w) =>
+        w.features['standard:connect'] &&
+        w.chains.some((c) => c.startsWith('solana:')) &&
+        (!me.value || w.features['solana:signMessage']),
+    );
+  if (
+    legacy?.connect &&
+    (legacy.isPhantom ? !list.value.some((w) => w.name === 'Phantom') : !list.value.length)
+  )
+    list.value.push({ name: legacy.isPhantom ? 'Phantom' : 'Browser wallet', injected: legacy });
   if (window.solflare && !list.value.some((w) => w.name === 'Solflare'))
     list.value.push({ name: 'Solflare', injected: window.solflare });
 }
@@ -38,6 +48,10 @@ function connect(w) {
         );
     if (!account) throw Error('Select a Solana account in your wallet');
     const address = account.address;
+    if (!me.value) {
+      guest.value = address;
+      return;
+    }
     const { message } = await submit('challenge', { address });
     const bytes = new TextEncoder().encode(message);
     const proof = w.injected
@@ -50,15 +64,23 @@ function connect(w) {
 </script>
 <template>
   <h2>Solana wallet</h2>
-  <template v-if="me.wallet">
+  <template v-if="me?.wallet">
     <span class="si-kicker">Verified address · private</span>
     <code>{{ me.wallet }}</code>
     <button @click="task(() => submit('disconnect'))" :disabled="pending">Unlink address</button>
   </template>
+  <template v-else-if="guest">
+    <code>{{ guest }}</code>
+    <button @click="guest = null">Clear wallet view</button>
+  </template>
   <template v-else>
-    <p>
-      Sign a one-time message to prove ownership. Your address stays linked across visits. Keep your secret
-      recovery phrase in your wallet.
+    <p v-if="!me">
+      Connect for a read-only snapshot. Your public address is sent to this app and the Solana RPC. Close this
+      panel to clear the view.
+    </p>
+    <p v-else>
+      Sign a one-time message to prove ownership. Your address stays linked across visits. The Solana RPC
+      reads balances for this address. Keep your secret recovery phrase in your wallet.
     </p>
     <button v-for="w in list" :key="w.name" @click="connect(w)" :disabled="pending">
       Connect {{ w.name }}
@@ -67,23 +89,26 @@ function connect(w) {
       Open this page in a Solana wallet browser or enable a compatible extension such as Phantom or Solflare.
     </p>
   </template>
-  <h3>Paper portfolio</h3>
-  <div class="si-stats">
-    <div>
-      <strong>{{ usd(portfolio) }}</strong
-      >Estimated total
+  <Funds v-if="me?.wallet || guest" :address="me?.wallet || guest" />
+  <template v-if="me">
+    <h3>Paper portfolio</h3>
+    <div class="si-stats">
+      <div>
+        <strong>{{ usd(portfolio) }}</strong
+        >Estimated total
+      </div>
+      <div>
+        <strong>{{ usd(me.cents / 100) }}</strong
+        >Simulated cash
+      </div>
     </div>
-    <div>
-      <strong>{{ usd(me.cents / 100) }}</strong
-      >Simulated cash
+    <small v-if="!Number.isFinite(portfolio)"
+      >At least one holding has no current market price. Total unavailable.</small
+    >
+    <small v-else>Simulated cash plus holdings at CoinGecko reference prices.</small>
+    <div class="si-row" v-for="r in positions" :key="r.coin">
+      <b>{{ r.label }}</b> <small>{{ r.quantity.toPrecision(7) }}</small
+      ><b>{{ usd(r.value) }}</b>
     </div>
-  </div>
-  <small v-if="!Number.isFinite(portfolio)"
-    >At least one holding has no current market price. Total unavailable.</small
-  >
-  <small v-else>Simulated cash plus holdings at CoinGecko reference prices.</small>
-  <div class="si-row" v-for="r in positions" :key="r.coin">
-    <b>{{ r.label }}</b> <small>{{ r.quantity.toPrecision(7) }}</small
-    ><b>{{ usd(r.value) }}</b>
-  </div>
+  </template>
 </template>

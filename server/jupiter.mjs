@@ -57,7 +57,7 @@ export async function jupiterQuote(q, { rpc, env, request }, build = false) {
   const buy = q.side === 'buy';
   const inputMint = buy ? USDC : q.mint,
     outputMint = buy ? q.mint : USDC;
-  const input = buy ? String(q.cents * 10000) : sellAtoms(q, decimals);
+  const input = buy ? String(q.cents * 10000) : (q.exactInput ?? sellAtoms(q, decimals));
   check(amount(input), 'Size outside token precision or limits.');
   const params = new URLSearchParams({ inputMint, outputMint, amount: input, slippageBps: String(SLIPPAGE) });
   if (build) {
@@ -114,7 +114,8 @@ export async function jupiterQuote(q, { rpc, env, request }, build = false) {
   const limit = build ? String(floor) : minimum;
   const outDecimals = buy ? decimals : 6;
   const output = units(outAmount, outDecimals);
-  const gap = (Number(output) / (buy ? q.quantity : q.cents / 100) - 1) * 100;
+  const gap =
+    (Number(output) / (buy ? q.quantity : q.exactInput ? q.price * q.quantity : q.cents / 100) - 1) * 100;
   const summary = {
     input: units(input, buy ? 6 : decimals),
     output,
@@ -183,7 +184,7 @@ function swapIx(order, q, source, destination) {
     bytes,
   );
 }
-function tokenBalance(account, owner, mint) {
+export function tokenBalance(account, owner, mint) {
   const data = Buffer.from(account?.data?.[0] ?? '', 'base64');
   check(
     account?.owner === TOKEN &&

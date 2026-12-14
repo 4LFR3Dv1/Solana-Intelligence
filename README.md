@@ -20,6 +20,14 @@ Open **Network** to find creator strategies, check a signal or delegate a free w
 
 Visit [Developers](http://127.0.0.1:4173/developers) for the service catalog, HTTP examples and OpenAPI. [Explorer](http://127.0.0.1:4173/explorer) shows receipts published with separate payer consent. Both buying and selling are disabled by default. The [economy guide](docs/economy.md) covers the independent buyer and seller flows, test boundaries and recovery.
 
+## Wallet balances and limits
+
+Open **Wallet** as a guest to connect Phantom or another compatible Solana wallet for a read-only snapshot. The server asks the configured mainnet RPC about the public address, native SOL and the associated SPL accounts for USDC and USDT. Closing the guest panel clears the view. In a saved workspace, signing an ownership message links the address until you unlink it. The wallet panel refreshes once a minute while visible. It excludes additional token accounts and prices stablecoins at $1 for the estimate.
+
+**Customize → Agent** controls the per-trade size and the rolling 24-hour CoinGecko data allowance. USDT conversion uses exact input in hundredths of USDT and counts one USDT as one dollar toward the trade cap. Wallet budget is the smaller of the relevant stablecoin balance and the per-trade cap. Network service purchases are separate. Limits cannot control transactions signed outside the app.
+
+Select **USDT → USDC** in Trade for a read-only Jupiter quote. The account reserve comes from the RPC when the USDC account is missing. Wallet signatures, actual network fees and settlement are separate from a quote. A verified address does not authorize spending.
+
 ## Run locally
 
 Use Node 24 and npm. Copy `.env.example` to `.env.local` if it does not exist. Set `COINGECKO_API_KEY` server-side for live prices. The app works without a model for structured market research. With no market key, the app reports missing data and cannot price trades. The automated browser check uses a local fixture service.

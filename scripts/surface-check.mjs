@@ -151,6 +151,22 @@ export async function checkSurfaces({ origin, page, shot, nav, click }) {
   await p.locator('.guest-terminal .market-flow').waitFor();
   await click(p, 'Replay');
   await click(p, 'Exit replay');
+  await p.evaluate(() => {
+    window.phantom = { solana: {
+      isPhantom: true,
+      publicKey: '11111111111111111111111111111111',
+      connect: async () => ({}),
+      signMessage: () => { throw Error('Guest must never sign'); },
+    } };
+  });
+  await click(p, 'Wallet');
+  await click(p, 'Connect Phantom');
+  await p.locator('.funds').getByText(/Slot 42/).waitFor();
+  assert(await p.locator('.si-sheet').evaluate(el => el.scrollWidth <= el.clientWidth));
+  await click(p, 'Clear wallet view');
+  assert.equal(await p.locator('.funds').count(), 0);
+  await click(p, 'Close');
+  await p.evaluate(() => { delete window.phantom; });
   await click(p, 'Sign in or join ↗');
   await p.setViewportSize({ width: 1280, height: 800 });
   await p.getByPlaceholder('your_handle').fill('surface_check');

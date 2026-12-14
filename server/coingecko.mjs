@@ -127,6 +127,12 @@ export function signalOf(rvol) {
   return 'NORMAL';
 }
 
+export function stablePrice() {
+  return cached('wallet-tether',60000,async()=>{
+    const data=await cg('/simple/price',{ids:'tether',vs_currencies:'usd',include_last_updated_at:true,include_24hr_change:true});
+    return {id:'tether',symbol:'USDT',price:data.tether.usd,change24h:data.tether.usd_24h_change,observedAt:new Date(data.tether.last_updated_at*1000).toISOString()};
+  });
+}
 export async function markets() {
   return cached('markets', 60_000, async () => {
     const rows = await cg('/coins/markets', {

@@ -1,5 +1,6 @@
 <script setup>
-import ChoiceMenu from "../design/ChoiceMenu.vue";
+import Funds from './Funds.vue';
+import ChoiceMenu from '../design/ChoiceMenu.vue';
 import { computed, ref, onUnmounted, watch, nextTick } from 'vue';
 import { assets } from '../state.js';
 import { signWalletTransaction } from '../wallet-sign.js';
@@ -21,7 +22,11 @@ const coin = ref(copyPost.value?.coin ?? selected.value ?? assets.value[0]?.id);
 watch(assets, (rows) => {
   if (!coin.value && rows.length) coin.value = rows[0].id;
 });
-const side = ref(copyPost.value?.side ?? 'buy'),
+const converting = computed(() => coin.value === 'tether');
+watch(coin, () => {
+  if (converting.value) side.value = 'sell';
+});
+const side = ref(copyPost.value?.side ?? (converting.value ? 'sell' : 'buy')),
   amount = ref(''),
   quote = ref(null),
   route = ref(null),
@@ -35,12 +40,38 @@ watch([coin, side, amount], () => {
   quote.value = null;
   handoff.value = null;
 });
+const funds = ref(null);
+const budget = computed(() => {
+  if (!funds.value || funds.value.address !== me.value.wallet) return null;
+  const symbol = converting.value ? 'usdt' : side.value === 'buy' ? 'usdc' : null;
+  if (!symbol) return null;
+  const [whole, fraction = ''] = funds.value[symbol].split('.');
+  const cents = Number(whole) * 100 + Number(fraction.padEnd(2, '0').slice(0, 2));
+  return Math.min(cents, prefs.value.tradeCap || 100000000) / 100;
+});
 const reviewPanel = ref(null);
 const left = computed(() => Math.max(0, Math.ceil((quote.value?.expires - now.value) / 1000)));
 const valid = computed(() => Math.max(0, Math.ceil((route.value?.expires - now.value) / 1000)));
-const inputSymbol = computed(() => (side.value === 'buy' ? 'USDC' : quote.value?.symbol));
+const inputSymbol = computed(() =>
+  side.value === 'buy' ? 'USDC' : converting.value ? 'USDT' : quote.value?.symbol,
+);
 const outputSymbol = computed(() => (side.value === 'buy' ? quote.value?.symbol : 'USDC'));
-const asset = computed(() => assets.value.find((a) => a.id === coin.value));
+const asset = computed(() =>
+  converting.value ? { id: 'tether', symbol: 'USDT' } : assets.value.find((a) => a.id === coin.value),
+);
+const exceedsFunds = computed(
+  () => budget.value !== null && quote.value?.cents > Math.round(budget.value * 100),
+);
+const insufficientSol = computed(
+  () =>
+    funds.value?.address === me.value.wallet &&
+    route.value?.wire &&
+    funds.value.lamports <
+      route.value.fee +
+        route.value.rent +
+        (inputSymbol.value === 'SOL' ? Math.round(route.value.input * 1e9) : 0),
+);
+const overCap = computed(() => prefs.value.tradeCap > 0 && quote.value?.cents > prefs.value.tradeCap);
 function review() {
   task(async () => {
     route.value = null;
@@ -100,7 +131,16 @@ function confirm(mode) {
 </script>
 <template>
   <h2>{{ copyPost ? 'Review a copy' : 'Assisted trade' }}</h2>
-  <div class="si-stats" v-if="prefs.assist && !handoff">
+  <Funds
+    v-if="me.wallet && !handoff"
+    :address="me.wallet"
+    @snapshot="funds = $event"
+    compact
+    :input="route?.input"
+    :symbol="inputSymbol"
+    :cost="route?.wire ? route.fee + route.rent : null"
+  />
+  <div class="si-stats" v-if="!me.wallet && prefs.assist && !handoff">
     <div>
       <strong>{{ usd(me.cents / 100) }}</strong
       >Paper cash
@@ -127,9 +167,13 @@ function confirm(mode) {
       {{ time(copyPost.at) }}. Choose your own size.
     </p>
     <label
-      >Asset<ChoiceMenu label="Asset" :options="assets.map(a=>[a.id,a.symbol+' · '+a.name])" v-model="coin" :disabled="!!copyPost || pending" /></label
-    >
-    <div class="si-line trade-side">
+      >Asset<ChoiceMenu
+        label="Asset"
+        :options="[...assets.map((a) => [a.id, a.symbol + ' · ' + a.name]), ['tether', 'USDT → USDC']]"
+        v-model="coin"
+        :disabled="!!copyPost || pending"
+    /></label>
+    <div v-if="!converting" class="si-line trade-side">
       <button
         v-for="v in ['buy', 'sell']"
         :key="v"
@@ -142,7 +186,8 @@ function confirm(mode) {
       <small>{{ usd(asset?.price) }} · CoinGecko</small>
     </div>
     <label
-      >Size in USD<input
+      >{{ converting ? 'USDT to convert · 1 minimum' : 'Size in USD'
+      }}<input
         class="trade-size"
         v-model="amount"
         :disabled="pending"
@@ -150,7 +195,24 @@ function confirm(mode) {
         inputmode="decimal"
         type="text"
     /></label>
-    <div v-if="!quote && side === 'buy'" class="si-segments">
+    <template v-if="budget !== null">
+      <div class="si-row">
+        <small>Wallet budget · {{ budget }} {{ converting ? 'USDT' : 'USDC' }}</small>
+        <button v-if="budget >= 1" :disabled="pending" @click="amount = budget.toFixed(2)">Use budget</button>
+        <button
+          v-else-if="!converting && Number(funds.usdt) >= 1 && !copyPost"
+          :disabled="pending"
+          @click="
+            coin = 'tether';
+            amount = '';
+          "
+        >
+          Convert USDT
+        </button>
+      </div>
+      <small v-if="Number(amount) > budget">Above your wallet budget. You can still preview the price.</small>
+    </template>
+    <div v-else-if="!quote && side === 'buy'" class="si-segments">
       <button
         v-for="size in [25, 100, 250, 500]"
         :key="size"
@@ -185,7 +247,7 @@ function confirm(mode) {
         Reference price <b>{{ usd(quote.price) }}</b>
       </div>
       <div class="si-row">
-        Estimated tokens <b>{{ quote.quantity.toPrecision(7) }}</b>
+        {{ converting ? 'You pay · USDT' : 'Estimated tokens' }} <b>{{ quote.quantity.toPrecision(7) }}</b>
       </div>
       <div class="si-row">
         24h move <b>{{ pct(quote.change24h) }}</b>
@@ -204,10 +266,11 @@ function confirm(mode) {
       </p>
       <small>CoinGecko · {{ time(quote.observedAt) }} · estimates exclude slippage and fees.</small>
       <code v-if="quote.mint">{{ quote.mint }}</code>
-      <button :disabled="pending || !left" class="si-primary" @click="confirm('paper')">
+      <p v-if="overCap">Above your {{ usd(prefs.tradeCap / 100) }} trade limit. Preview only.</p>
+      <button v-if="!converting" :disabled="pending || !left" class="si-primary" @click="confirm('paper')">
         Confirm paper {{ side }} · {{ usd(quote.cents / 100) }}
       </button>
-      <small>Simulation · {{ usd(me.cents / 100) }} in paper cash</small>
+      <small v-if="!converting">Simulation · {{ usd(me.cents / 100) }} in paper cash</small>
       <button v-if="quote.mint" :disabled="!left || pending" @click="priceRoute()">
         {{ route ? 'Refresh Jupiter quote' : 'Get Jupiter quote' }}
       </button>
@@ -253,7 +316,9 @@ function confirm(mode) {
           <code>{{ quote.wallet }}</code>
           <button
             class="si-primary"
-            :disabled="!valid || pending || me.wallet !== quote.wallet"
+            :disabled="
+              !valid || pending || me.wallet !== quote.wallet || overCap || exceedsFunds || insufficientSol
+            "
             @click="signSwap"
           >
             Sign &amp; send · {{ route.input }} {{ inputSymbol }}
@@ -261,7 +326,11 @@ function confirm(mode) {
         </template>
         <template v-else>
           <small>Preview excludes network fees and rent. No wallet address was shared.</small>
-          <template v-if="route.canSimulate">
+          <template
+            v-if="
+              route.canSimulate && !overCap && (budget === null || quote.cents <= Math.round(budget * 100))
+            "
+          >
             <small
               >Simulation sends your public address to Jupiter and the RPC provider. The new route may
               differ.</small
@@ -276,8 +345,12 @@ function confirm(mode) {
       <small v-if="quote.mint && me.wallet"
         >Your verified wallet · {{ me.wallet.slice(0, 6) }}…{{ me.wallet.slice(-6) }}</small
       >
-      <button v-if="me.wallet && quote.mint" :disabled="pending || !left" @click="confirm('jupiter')">
-        Prepare {{ side }} on Jupiter · USDC
+      <button
+        v-if="me.wallet && quote.mint"
+        :disabled="pending || !left || overCap || exceedsFunds"
+        @click="confirm('jupiter')"
+      >
+        {{ converting ? 'Prepare USDT → USDC on Jupiter' : 'Prepare ' + side + ' on Jupiter · USDC' }}
       </button>
       <button v-else-if="!me.wallet" @click="open('wallet')">Connect wallet for real swaps</button>
       <small v-else>Swap unavailable without a verified Solana mint.</small>

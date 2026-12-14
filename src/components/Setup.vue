@@ -1,5 +1,5 @@
 <script setup>
-import ChoiceMenu from "../design/ChoiceMenu.vue";
+import ChoiceMenu from '../design/ChoiceMenu.vue';
 import { computed, ref } from 'vue';
 import Brand from '../design/Brand.vue';
 import { homeURL } from '../routes.js';
@@ -79,7 +79,12 @@ async function next(event) {
 }
 </script>
 <template>
-  <div class="si-start si-ui" :class="{ 'guest-setup': !editing && !target }" :style="{ '--signal': palette[active.color] }" @click.self="!pending && !editing && !target && open()">
+  <div
+    class="si-start si-ui"
+    :class="{ 'guest-setup': !editing && !target }"
+    :style="{ '--signal': palette[active.color] }"
+    @click.self="!pending && !editing && !target && open()"
+  >
     <div class="si-frame" role="dialog" tabindex="-1" aria-modal="true" aria-label="Workspace setup">
       <aside class="si-art">
         <Brand />
@@ -232,12 +237,16 @@ async function next(event) {
             </button>
           </div>
           <label
-            >Voice<ChoiceMenu label="Voice" :options="voices.map(v=>[v,v])" v-model="active.voice" /></label
-          >
+            >Voice<ChoiceMenu label="Voice" :options="voices.map((v) => [v, v])" v-model="active.voice"
+          /></label>
           <label class="si-check"
             ><input type="checkbox" v-model="active.monitor" /> Watch prices in the background
-            <ChoiceMenu label="Move threshold" :options="[2,4,8,12].map(n=>[n,'±'+n+'%'])" v-model="active.threshold" :disabled="!active.monitor" /></label
-          >
+            <ChoiceMenu
+              label="Move threshold"
+              :options="[2, 4, 8, 12].map((n) => [n, '±' + n + '%'])"
+              v-model="active.threshold"
+              :disabled="!active.monitor"
+          /></label>
           <label class="si-check"
             ><input type="checkbox" v-model="active.investigate" /> Investigate and answer questions</label
           >
@@ -245,13 +254,33 @@ async function next(event) {
             ><input type="checkbox" v-model="active.assist" /> Prepare trades for my review</label
           >
           <label class="si-check"
+            >Per trade · USD size (USDT at $1)
+            <ChoiceMenu
+              label="Per-trade limit"
+              :options="
+                [0, 100, 200, 500, 1000, 2500, 5000, 10000, 50000].map((n) => [
+                  n,
+                  n ? '$' + n / 100 : 'No cap',
+                ])
+              "
+              :model-value="active.tradeCap ?? 0"
+              @update:model-value="active.tradeCap = $event"
+            />
+          </label>
+          <label class="si-check"
             >Data purchases · 24h
-            <ChoiceMenu label="Data purchase limit" :options="[0,5000,25000,100000,500000,1000000].map(n=>[n,n?n/1000000+' USDC':'Off'])" v-model="active.researchCap"
-              :disabled="!active.investigate" />
+            <ChoiceMenu
+              label="Data purchase limit"
+              :options="
+                [0, 5000, 25000, 100000, 500000, 1000000].map((n) => [n, n ? n / 1000000 + ' USDC' : 'Off'])
+              "
+              v-model="active.researchCap"
+              :disabled="!active.investigate"
+            />
           </label>
           <small
-            >Every purchase and trade needs your wallet signature. Pending payments count toward the data
-            limit.</small
+            >Each payment and swap needs a wallet signature. Limits apply inside this app. Pending payments
+            count toward the data limit.</small
           >
         </template>
         <template v-if="step === 3">
@@ -287,7 +316,15 @@ async function next(event) {
             Use default layout
           </button>
         </div>
-        <button type="button" v-if="!editing && !target" class="guest-skip" :disabled="pending" @click="open()">Explore without an account ↗</button>
+        <button
+          type="button"
+          v-if="!editing && !target"
+          class="guest-skip"
+          :disabled="pending"
+          @click="open()"
+        >
+          Explore without an account ↗
+        </button>
       </form>
     </div>
   </div>

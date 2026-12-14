@@ -1,3 +1,6 @@
+import { balances } from './balances.mjs';
+import { stablePrice } from './coingecko.mjs';
+import { USDT } from './trades.mjs';
 import { createSpace, check } from './space.mjs';
 import { confirm, review, reconcile, initTrading, walletAction, marketFacts } from './trades.mjs';
 import { dataBuyer } from './economy/buyer.mjs';
@@ -65,6 +68,23 @@ export function presenceApi({ space = createSpace(), snapshot, liquidityOf, prov
         cookie(token, 2592000);
         return send(res, 200, workspace(b.handle));
       }
+      if (b.action === 'balances') {
+        check((who || null) === (b.actor || null), 'Account changed. Reload this tab.', 409);
+        const address = who
+          ? space.one('SELECT address FROM wallets WHERE owner=?', who)?.address
+          : b.address;
+        check(address && address === b.address, 'Reconnect your wallet.', 409);
+        throttle('balance:' + (who || req.socket.remoteAddress), 12);
+        throttle('rpc:all', 60);
+        const result = await balances(address, providers.swaps?.rpc);
+        if (who)
+          check(
+            space.one('SELECT address FROM wallets WHERE owner=?', who)?.address === address,
+            'Wallet changed.',
+            409,
+          );
+        return send(res, 200, result);
+      }
       check(who, 'Sign in to continue', 401);
       check(b.actor === who, 'Account changed. Reload this tab.', 409);
       throttle('user:' + who, 100);
@@ -88,7 +108,19 @@ export function presenceApi({ space = createSpace(), snapshot, liquidityOf, prov
         return send(res, 200, await checkout.prepare(who, b.id));
       }
       if (b.action === 'challenge') return send(res, 200, walletAction(space, who, b, req.headers.host));
-      if (b.action === 'review') return send(res, 200, await review(space, who, b, snapshot, liquidityOf));
+      if (b.action === 'review')
+        return send(
+          res,
+          200,
+          await review(
+            space,
+            who,
+            b,
+            async (convert) =>
+              convert ? { assets: [{ ...(await stablePrice()), tokenAddress: USDT }] } : snapshot(),
+            liquidityOf,
+          ),
+        );
       if (['quoteSwap', 'simulateSwap'].includes(b.action)) {
         throttle('jupiter:' + who, 12);
         return send(res, 200, await swaps.quote(who, b.id, b.action === 'simulateSwap'));

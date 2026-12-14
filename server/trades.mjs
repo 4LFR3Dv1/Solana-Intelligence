@@ -3,6 +3,7 @@ import bs58 from 'bs58';
 import { check } from './space.mjs';
 
 export const USDC = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v';
+export const USDT = 'Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB';
 export const SOL = 'So11111111111111111111111111111111111111112';
 const address = (v) =>
   typeof v === 'string' && /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(v) && bs58.decode(v).length === 32;
@@ -74,7 +75,10 @@ export async function review(s, owner, b, market, liquidity) {
   );
   const cents = Math.round(Number(b.amount) * 100);
   check(cents >= 100 && cents <= 100000000, 'Enter between $1 and $1,000,000');
-  const asset = (await market()).assets.find((a) => a.id === coin);
+  const converting = coin === 'tether';
+  if (converting) check(side === 'sell', 'Choose USDT to USDC');
+  const asset = (await market(converting)).assets.find((a) => a.id === coin);
+  if (converting) check(asset?.tokenAddress === USDT && asset.symbol === 'USDT', 'Unverified USDT mint', 409);
   check(asset?.price > 0 && Number.isFinite(asset.price), 'Asset unavailable', 409);
   const pool = !asset.tokenAddress ? await liquidity(asset.id).catch(() => null) : null;
   const mint = asset.tokenAddress ?? pool?.address;
@@ -91,7 +95,8 @@ export async function review(s, owner, b, market, liquidity) {
     ...marketFacts(asset),
     side,
     cents,
-    quantity: cents / 100 / asset.price,
+    quantity: converting ? cents / 100 : cents / 100 / asset.price,
+    ...(converting ? { exactInput: String(cents * 10000) } : {}),
     liquidityUsd: asset.liquidityUsd ?? pool?.reserveUsd ?? null,
     mint: address(mint) && mint !== USDC ? mint : null,
     expires: Math.min(now + 60000, seen + 300000),
@@ -117,11 +122,16 @@ export function currentReview(s, owner, id) {
   original(s, owner, q.copy);
   return q;
 }
+export function checkTradeCap(s, owner, q) {
+  const cap = s.account(owner).prefs.tradeCap;
+  check(!cap || q.cents <= cap, 'Above your per-trade limit. Reduce the amount or update Customize.', 403);
+}
 export function confirm(s, owner, id, mode) {
   return s.atomic(() => {
     const { copy, expires, id: reviewId, wallet: reviewedWallet, ...q } = currentReview(s, owner, id);
     s.run('DELETE FROM reviews WHERE id=?', id);
     if (mode === 'jupiter') {
+      checkTradeCap(s, owner, q);
       const account = wallet(s, owner);
       check(account && account === reviewedWallet && q.mint, 'Wallet changed. Please review again.');
       const pair = q.side === 'buy' ? [USDC, q.mint] : [q.mint, USDC];
@@ -129,7 +139,7 @@ export function confirm(s, owner, id, mode) {
       const ref = s.entry(owner, 'handoff', { ...q, account, link });
       return { link, ref };
     }
-    check(mode === 'paper');
+    check(mode === 'paper' && !q.exactInput, 'Conversion is only available through Jupiter');
     const qty = s.one('SELECT quantity FROM holdings WHERE owner=? AND coin=?', owner, q.coin)?.quantity ?? 0;
     const buy = q.side === 'buy';
     check(buy ? s.account(owner).cents >= q.cents : qty >= q.quantity, 'Insufficient paper balance', 409);

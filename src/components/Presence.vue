@@ -303,7 +303,7 @@ watch(pane, async (name) => {
     </button>
   </nav>
   <Setup v-if="pane === 'setup'" />
-  <WorkspaceModal :panel="me && pane !== 'setup' ? pane : ''" @close="open()">
+  <WorkspaceModal :panel="(pane === 'wallet' || (me && pane !== 'setup')) ? pane : ''" @close="open()">
     <template #identity>
       <span class="si-kicker si-line"
         ><AgentIdentity
@@ -311,7 +311,7 @@ watch(pane, async (name) => {
           :color="prefs.color"
           :presence="{ expression: 'observing', label: 'Personal agent' }"
         /><strong>{{ prefs.name }}</strong
-        ><span>@{{ me.handle }}</span></span
+        ><span v-if="me">@{{ me.handle }}</span></span
       >
     </template>
     <p v-if="error" role="alert">{{ error }}</p>

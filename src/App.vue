@@ -10,7 +10,7 @@
       :replay="inReplay"
     />
     <div v-if="ready && !me && !target" class="guest-terminal" :inert="!!pane">
-      <header><Brand /><button @click="open('setup')">Sign in or join ↗</button></header>
+      <header><Brand /><button @click="open('wallet')">Wallet</button><button @click="open('setup')">Sign in or join ↗</button></header>
       <GuestMarket v-if="assets.length" :coins="assets.slice(0, 8)" :images="icons"
         :active="assets.slice(0,8).find(a=>a.id===guestAsset) || assets[0]"
         :stamp="state.fetchedAt" @select="guestAsset=$event.id" />

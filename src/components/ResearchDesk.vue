@@ -1,5 +1,6 @@
 <script setup>
-import Disclosure from "../design/Disclosure.vue";
+import Funds from './Funds.vue';
+import Disclosure from '../design/Disclosure.vue';
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { ArrowUpRight, Bookmark, Database, ShieldCheck } from 'lucide-vue-next';
 import { me, prefs, pane, open, pending, submit, task, info, research, usd, pct, time } from '../presence.js';
@@ -7,6 +8,7 @@ import { icons } from '../icons.js';
 import { signWalletTransaction } from '../wallet-sign.js';
 import TrendLine from './TrendLine.vue';
 
+const funds = ref(null);
 const props = defineProps({ asset: Object });
 const asset = props.asset;
 const report = ref(null),
@@ -152,8 +154,14 @@ function pay() {
       </p>
       <button v-else-if="!me.wallet" @click="open('wallet')">Verify wallet</button>
       <template v-else>
+        <Funds @snapshot="funds = $event" :address="me.wallet" compact :required-usdc="offer.amount" />
         <small>From {{ me.wallet }} · {{ usdc(offer.remaining) }} available within your 24h limit.</small>
-        <button :disabled="pending" @click="pay">
+        <button
+          :disabled="
+            pending || funds?.address !== me.wallet || Math.round(Number(funds.usdc) * 1e6) < offer.amount
+          "
+          @click="pay"
+        >
           <ShieldCheck :size="15" />Review {{ usdc(offer.amount) }} in wallet
         </button>
       </template>

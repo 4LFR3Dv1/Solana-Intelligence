@@ -6,6 +6,7 @@ import { mkdir } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { generateKeyPairSync, sign } from 'node:crypto';
+import { networks } from '../server/economy/solana.mjs';
 import bs58 from 'bs58';
 
 // Local fixtures exercise the production frontend, API, sessions and SQLite. No live calls.
@@ -14,6 +15,20 @@ const port = Number(process.env.SI_TEST_PORT || 43763);
 const origin = 'http://' + host + ':' + port;
 const cg = createServer((req, res) => {
   const path = new URL(req.url, origin).pathname;
+  if (path === '/rpc') {
+    let raw = '';
+    req.on('data', chunk => { raw += chunk; });
+    req.on('end', () => {
+      const { method } = JSON.parse(raw);
+      const responses = {
+        getGenesisHash: networks.mainnet.network.slice(7),
+        getMultipleAccounts: { context: { slot: 42 }, value: [null, null, null] },
+        getMinimumBalanceForRentExemption: 2039280,
+      };
+      res.end(JSON.stringify({ result: responses[method] }));
+    });
+    return;
+  }
   const rows = [
     ['solana', 'sol', 'Solana', 140],
     ['bonk', 'bonk', 'Bonk', 0.00002],
@@ -62,6 +77,7 @@ const child = spawn(process.execPath, ['server/index.mjs'], {
     ...process.env,
     PORT: String(port),
     HOST: host,
+    SI_SOLANA_RPC: 'http://' + host + ':' + cg.address().port + '/rpc',
     SI_SPACE_DB: ':memory:',
     SI_X402_NETWORK: 'off',
     SI_DATA_PURCHASES: '0',
@@ -159,6 +175,8 @@ try {
   await nav(a, 'Wallet');
   await click(a, 'Connect Browser wallet');
   await a.getByText(address).waitFor();
+  await a.locator('.funds').getByText(/Slot 42/).waitFor();
+  assert.match(await a.locator('.funds').innerText(), /0.00203928 SOL/);
   await click(a, 'Close');
   await nav(a, 'Customize');
   await click(a, 'Canvas');

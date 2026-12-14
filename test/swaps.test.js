@@ -143,3 +143,11 @@ test('Two concurrent signed submissions reserve one broadcast', async (t) => {
   assert.equal(results.filter((r) => r.status === 'fulfilled').length, 1);
   assert.equal(state.sends, 1);
 });
+
+test('A reduced trading cap blocks a prepared swap before broadcast', async (t) => {
+  const { s, prepare, state } = await fixture(t);
+  const { submit } = await prepare();
+  s.run("UPDATE accounts SET prefs=? WHERE handle='alice'", JSON.stringify({ ...defaults(), tradeCap: 100 }));
+  await assert.rejects(submit(), /per-trade limit/);
+  assert.equal(state.sends, 0);
+});
