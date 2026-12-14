@@ -128,12 +128,57 @@
   width:min(100%,450px);display:block;min-height:0;max-height:calc(100dvh - 24px);overflow:auto;
   border-radius:24px;box-shadow:0 24px 100px #0009;background:#191821;
 }
-.guest-setup .si-art {display:none}
+.guest-setup .si-art .wordmark { display: none }
+.guest-setup .orbit-stage .xenos { display: inline-grid }
+.guest-setup .si-art-title { min-width: 0 }
+.guest-setup .si-art-title h2 { line-height: 1.12 }
+@media (min-width:901px) {
+  .si-start.guest-setup .si-frame {
+    display:grid;
+    width:min(92vw,836px);
+    grid-template-columns: minmax(0,1fr) 450px;
+  }
+  .guest-setup .si-art {
+    justify-content:center;
+    padding:20px 16px;
+    gap:12px;
+  }
+  .guest-setup .orbit-stage { width:min(100%,54dvh,354px) }
+  .guest-setup .orbit-stage .xenos { width:58% }
+  .guest-setup .si-art-title h2 { font-size:36px }
+}
+@media (max-width:900px) {
+  .guest-setup .si-art { padding:6px 18px; justify-content:flex-start }
+  .guest-setup .si-art .orbit-stage { width:clamp(74px,11dvh,106px) }
+  .guest-setup .si-art-title small { display:none }
+  .guest-setup .si-art-title h2 { font-size:22px }
+  .guest-setup .si-art-title span { font-size:12px }
+  .guest-setup .si-art .orbit-stage span:not(.xenos) {display:none}
+}
+@media (max-width:900px) and (max-height:690px) {
+  .si-start.guest-setup .si-frame { position:relative }
+  .guest-setup .si-form > .si-row:first-child .si-kicker {display:none}
+  .si-start.guest-setup .si-art {
+    position:absolute;
+    top:5px;
+    left:12px;
+    width:calc(100% - 140px);
+    padding:0;
+    border:0;
+    background:transparent;
+    z-index:1;
+    pointer-events:none;
+  }
+  .guest-setup .si-art .orbit-stage {width:52px}
+  .guest-setup .si-art-title h2 {font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .guest-setup .si-art-title span {font-size:11px}
+  .guest-setup .si-form > .si-row:first-child {justify-content:flex-end}
+}
 .si-start.guest-setup .si-frame .si-form {min-height:0;padding:24px;gap:12px}
 .guest-setup .si-form :is(h1,p,small,.si-steps,.si-actions){margin:0}
 .guest-setup .si-form h1 {font-size:30px}
 .guest-setup .si-form .guest-skip {justify-content:center;width:100%;color:var(--lavender);background:#bda9ff10}
-@media(max-width:600px),(max-height:740px){
+@media(max-width:900px),(max-height:740px){
   .guest-terminal header .wordmark b{display:none}
   .si-start.guest-setup .si-frame .si-form {padding:16px;gap:8px}
   .si-start.guest-setup .si-form .si-back-home {display:none}

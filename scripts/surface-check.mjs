@@ -144,8 +144,11 @@ export async function checkSurfaces({ origin, page, shot, nav, click }) {
   );
   await p.setViewportSize({ width: 1280, height: 800 });
   issues += await review(p, 'setup');
+  const mascot = p.locator('.guest-setup .orbit-stage .xenos img');
+  assert(await mascot.isVisible() && await mascot.evaluate(img => img.clientWidth >= 160 && img.naturalWidth > 0));
   assert(!api.some(([path]) => path === '/api/icons'), 'Setup should skip workspace icons');
   await p.setViewportSize({ width: 320, height: 568 });
+  assert(await mascot.isVisible() && await mascot.evaluate(img => img.clientWidth >= 40));
   assert(await p.locator('.si-frame').evaluate(e => e.scrollHeight <= e.clientHeight));
   await click(p, 'Explore without an account ↗');
   await p.locator('.guest-terminal .market-flow').waitFor();
