@@ -1,0 +1,314 @@
+<script setup>
+import ChoiceMenu from "../design/ChoiceMenu.vue";
+import { computed, ref, onUnmounted, watch, nextTick } from 'vue';
+import { assets } from '../state.js';
+import { signWalletTransaction } from '../wallet-sign.js';
+import {
+  me,
+  prefs,
+  task,
+  submit,
+  pending,
+  selected,
+  copyPost,
+  usd,
+  pct,
+  time,
+  open,
+  info,
+} from '../presence.js';
+const coin = ref(copyPost.value?.coin ?? selected.value ?? assets.value[0]?.id);
+watch(assets, (rows) => {
+  if (!coin.value && rows.length) coin.value = rows[0].id;
+});
+const side = ref(copyPost.value?.side ?? 'buy'),
+  amount = ref(''),
+  quote = ref(null),
+  route = ref(null),
+  swapPanel = ref(null),
+  handoff = ref(null),
+  now = ref(Date.now());
+const timer = setInterval(() => (now.value = Date.now()), 500);
+onUnmounted(() => clearInterval(timer));
+watch([coin, side, amount], () => {
+  route.value = null;
+  quote.value = null;
+  handoff.value = null;
+});
+const reviewPanel = ref(null);
+const left = computed(() => Math.max(0, Math.ceil((quote.value?.expires - now.value) / 1000)));
+const valid = computed(() => Math.max(0, Math.ceil((route.value?.expires - now.value) / 1000)));
+const inputSymbol = computed(() => (side.value === 'buy' ? 'USDC' : quote.value?.symbol));
+const outputSymbol = computed(() => (side.value === 'buy' ? quote.value?.symbol : 'USDC'));
+const asset = computed(() => assets.value.find((a) => a.id === coin.value));
+function review() {
+  task(async () => {
+    route.value = null;
+    quote.value = null;
+    const copy = copyPost.value;
+    quote.value = await submit('review', {
+      coin: coin.value,
+      side: side.value,
+      amount: amount.value,
+      copy: copy ? { owner: copy.owner, id: copy.id } : null,
+    });
+    now.value = Date.now();
+    await nextTick();
+    reviewPanel.value?.focus({ preventScroll: true });
+    reviewPanel.value?.scrollIntoView({ block: 'nearest' });
+  });
+}
+function priceRoute(simulate = false) {
+  task(async () => {
+    route.value = null;
+    route.value = await submit(simulate ? 'simulateSwap' : 'quoteSwap', { id: quote.value.id });
+    now.value = Date.now();
+    await nextTick();
+    swapPanel.value?.focus({ preventScroll: true });
+    swapPanel.value?.scrollIntoView({ block: 'start' });
+  });
+}
+function signSwap() {
+  task(async () => {
+    const current = route.value;
+    if (!current?.wire || quote.value.wallet !== me.value.wallet || Date.now() >= current.expires)
+      throw Error('Review expired or wallet changed.');
+    const signed = await signWalletTransaction(quote.value.wallet, current.wire);
+    route.value = null;
+    quote.value = null;
+    const result = await submit('submitSwap', { id: current.id, signed });
+    open('profile');
+    info.value =
+      result.state === 'finalized'
+        ? 'Swap finalized on Solana'
+        : result.state === 'failed'
+          ? 'Swap failed on Solana'
+          : 'Awaiting Solana finality. Check your journal before trading again.';
+  });
+}
+function confirm(mode) {
+  task(async () => {
+    const result = await submit('confirm', { id: quote.value.id, mode });
+    quote.value = null;
+    if (result.link) handoff.value = result;
+    else {
+      open('profile');
+      info.value = 'Paper trade recorded privately';
+    }
+  });
+}
+</script>
+<template>
+  <h2>{{ copyPost ? 'Review a copy' : 'Assisted trade' }}</h2>
+  <div class="si-stats" v-if="prefs.assist && !handoff">
+    <div>
+      <strong>{{ usd(me.cents / 100) }}</strong
+      >Paper cash
+    </div>
+    <div>
+      <strong>{{ me.wallet ? 'Linked' : 'Optional' }}</strong
+      >Wallet
+    </div>
+  </div>
+  <p v-if="!prefs.assist">Trade preparation is disabled. Enable it under Agent in settings.</p>
+  <template v-else-if="handoff">
+    <p>
+      Open the pair in Jupiter and enter your own amount. Check the route, price impact, fees, minimum
+      received and active wallet before signing there.
+    </p>
+    <code>{{ me.wallet }}</code>
+    <a class="si-primary" :href="handoff.link" rel="noreferrer" target="_blank">Open Jupiter ↗</a>
+    <p>This handoff is pending. Return to your journal to verify the final signature.</p>
+    <button @click="open('profile')">Open journal</button>
+  </template>
+  <template v-else>
+    <p v-if="copyPost">
+      From @{{ copyPost.owner }} · {{ copyPost.kind === 'paper' ? 'Paper trade' : 'Recorded swap' }} ·
+      {{ time(copyPost.at) }}. Choose your own size.
+    </p>
+    <label
+      >Asset<ChoiceMenu label="Asset" :options="assets.map(a=>[a.id,a.symbol+' · '+a.name])" v-model="coin" :disabled="!!copyPost || pending" /></label
+    >
+    <div class="si-line trade-side">
+      <button
+        v-for="v in ['buy', 'sell']"
+        :key="v"
+        :aria-pressed="side === v"
+        :disabled="!!copyPost || pending"
+        @click="side = v"
+      >
+        {{ v === 'buy' ? 'Buy' : 'Sell' }}
+      </button>
+      <small>{{ usd(asset?.price) }} · CoinGecko</small>
+    </div>
+    <label
+      >Size in USD<input
+        class="trade-size"
+        v-model="amount"
+        :disabled="pending"
+        placeholder="0.00"
+        inputmode="decimal"
+        type="text"
+    /></label>
+    <div v-if="!quote && side === 'buy'" class="si-segments">
+      <button
+        v-for="size in [25, 100, 250, 500]"
+        :key="size"
+        :disabled="pending"
+        :aria-pressed="amount === String(size)"
+        @click="amount = String(size)"
+      >
+        {{ usd(size) }}
+      </button>
+    </div>
+    <button :class="{ 'si-primary': !quote }" :disabled="!amount || !asset || pending" @click="review">
+      {{ quote ? 'Refresh price' : 'Review trade' }}
+    </button>
+    <section
+      v-if="quote"
+      ref="reviewPanel"
+      tabindex="-1"
+      aria-label="Review price and confirm"
+      class="si-card quote-review"
+    >
+      <progress :value="left" max="60" aria-label="Reference price validity" />
+      <p v-if="!left">This price expired. Refresh it before confirming.</p>
+      <div class="si-row">
+        <b>{{ prefs.name }} · {{ quote.symbol }}</b
+        ><small>{{ left }}s left</small>
+      </div>
+      <p v-if="quote.copy">
+        Original {{ usd(quote.copy.price) }} · now {{ pct((quote.price / quote.copy.price - 1) * 100) }} from
+        entry
+      </p>
+      <div class="si-row">
+        Reference price <b>{{ usd(quote.price) }}</b>
+      </div>
+      <div class="si-row">
+        Estimated tokens <b>{{ quote.quantity.toPrecision(7) }}</b>
+      </div>
+      <div class="si-row">
+        24h move <b>{{ pct(quote.change24h) }}</b>
+      </div>
+      <div class="si-row">
+        Pool reserves <b>{{ usd(quote.liquidityUsd) }}</b>
+      </div>
+      <p>
+        {{
+          !quote.liquidityUsd
+            ? 'Liquidity could not be verified.'
+            : quote.cents / 100 > quote.liquidityUsd * 0.01
+              ? 'This size exceeds 1% of reported reserves. Slippage may be substantial.'
+              : 'Reported reserves are spread across pools. Check actual price impact on the route.'
+        }}
+      </p>
+      <small>CoinGecko · {{ time(quote.observedAt) }} · estimates exclude slippage and fees.</small>
+      <code v-if="quote.mint">{{ quote.mint }}</code>
+      <button :disabled="pending || !left" class="si-primary" @click="confirm('paper')">
+        Confirm paper {{ side }} · {{ usd(quote.cents / 100) }}
+      </button>
+      <small>Simulation · {{ usd(me.cents / 100) }} in paper cash</small>
+      <button v-if="quote.mint" :disabled="!left || pending" @click="priceRoute()">
+        {{ route ? 'Refresh Jupiter quote' : 'Get Jupiter quote' }}
+      </button>
+      <section v-if="route" ref="swapPanel" class="swap-route" tabindex="-1" aria-label="Jupiter quote">
+        <div class="si-row">
+          <strong>Jupiter · {{ route.wire ? 'Simulated' : 'Preview' }}</strong>
+          <small>{{ valid ? valid + 's left' : 'Expired' }}</small>
+        </div>
+        <div class="swap-amount">
+          <small>You pay</small>
+          <b>{{ route.input }} {{ inputSymbol }}</b>
+          <small>{{ route.wire ? 'Simulation returned' : 'Estimated receive' }}</small>
+          <b>{{ route.simulated ?? route.output }} {{ outputSymbol }}</b>
+        </div>
+        <small>{{ route.route.join(' · ') }}</small>
+        <div class="si-row">
+          Minimum received <b>{{ route.minimum }} {{ outputSymbol }}</b>
+        </div>
+        <div class="si-row">
+          Price impact <b>{{ pct(route.impact) }}</b>
+        </div>
+        <div class="si-row">
+          Slippage limit <b>{{ route.slippageBps / 100 }}%</b>
+        </div>
+        <div class="si-row">
+          Jupiter fee <b>{{ route.feeBps / 100 }}%</b>
+        </div>
+        <p v-if="route.blocked">
+          High risk · impact exceeds 2% or the route differs from the market reference by over 5%. Signing
+          disabled.
+        </p>
+        <template v-if="route.wire">
+          <div class="si-row">
+            Network fee <b>{{ route.fee / 1e9 }} SOL</b>
+          </div>
+          <div class="si-row">
+            Account rent <b>{{ route.rent / 1e9 }} SOL</b>
+          </div>
+          <small
+            >Confirm the mint, minimum and wallet. A mainnet swap is irreversible. Failed transactions can
+            still incur network fees.</small
+          >
+          <code>{{ quote.wallet }}</code>
+          <button
+            class="si-primary"
+            :disabled="!valid || pending || me.wallet !== quote.wallet"
+            @click="signSwap"
+          >
+            Sign &amp; send · {{ route.input }} {{ inputSymbol }}
+          </button>
+        </template>
+        <template v-else>
+          <small>Preview excludes network fees and rent. No wallet address was shared.</small>
+          <template v-if="route.canSimulate">
+            <small
+              >Simulation sends your public address to Jupiter and the RPC provider. The new route may
+              differ.</small
+            >
+            <button :disabled="!valid || pending" @click="priceRoute(true)">
+              Simulate with linked wallet
+            </button>
+          </template>
+          <small v-else-if="me.wallet && !route.blocked">Native signing unavailable in this workspace.</small>
+        </template>
+      </section>
+      <small v-if="quote.mint && me.wallet"
+        >Your verified wallet · {{ me.wallet.slice(0, 6) }}…{{ me.wallet.slice(-6) }}</small
+      >
+      <button v-if="me.wallet && quote.mint" :disabled="pending || !left" @click="confirm('jupiter')">
+        Prepare {{ side }} on Jupiter · USDC
+      </button>
+      <button v-else-if="!me.wallet" @click="open('wallet')">Connect wallet for real swaps</button>
+      <small v-else>Swap unavailable without a verified Solana mint.</small>
+    </section>
+    <small v-if="!asset">This asset is outside the current market. A live reference is required.</small>
+  </template>
+</template>
+<style scoped>
+.swap-route {
+  display: grid;
+  gap: 11px;
+  min-width: 0;
+  border-block: 1px solid var(--edge);
+  padding-block: 16px;
+  overflow-wrap: anywhere;
+}
+.swap-route .si-row b {
+  text-align: right;
+}
+.swap-amount {
+  display: grid;
+  padding: 15px;
+  gap: 4px;
+  background: linear-gradient(135deg, #a18be321, #68efda0c);
+  border-radius: 13px;
+}
+.swap-amount b {
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+}
+.swap-amount b + small {
+  margin-top: 10px;
+}
+</style>

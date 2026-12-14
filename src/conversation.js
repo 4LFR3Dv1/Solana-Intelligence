@@ -4,12 +4,19 @@ import { assets as assetsRef, state, dispatch } from './state.js';
 import { findAssetSymbol, resolveAssetSymbol } from './symbols.js';
 import { isMarketQuestion } from './market-intent.js';
 
-const STORAGE_KEY = 'si:chat:v1';
+let STORAGE_KEY = '';
+export function restoreConversation(handle){
+  STORAGE_KEY='si:chat:v4:'+handle;
+  try { sessionStorage.removeItem('si:chat:v3:'+handle); } catch {}
+  try { sessionStorage.removeItem('si:chat:v2:'+handle); } catch {}
+  messages.value=loadHistory();
+  sequence=messages.value.length;
+}
 
 function loadHistory() {
-  if (typeof localStorage === 'undefined') return [];
+  if (typeof sessionStorage === 'undefined') return [];
   try {
-    const list = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+    const list = JSON.parse(sessionStorage.getItem(STORAGE_KEY) || '[]');
     return Array.isArray(list)
       ? list.filter(item => item && !item.streaming && (item.role === 'user' || item.role === 'agent')).slice(-12)
       : [];
@@ -18,23 +25,23 @@ function loadHistory() {
   }
 }
 
-export const messages = shallowRef(loadHistory());
+export const messages = shallowRef([]);
 export const sending = shallowRef(false);
 export const pending = shallowRef(null);
 let sequence = messages.value.length;
 
 watch(messages, () => {
-  if (typeof localStorage === 'undefined') return;
+  if (!STORAGE_KEY || typeof sessionStorage === 'undefined') return;
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(messages.value.slice(-12)));
+    sessionStorage.setItem(STORAGE_KEY, JSON.stringify(messages.value.slice(-12)));
   } catch { /* storage is a convenience, not the source of truth */ }
 });
 
 export function clearConversation() {
   messages.value = [];
   sequence = 0;
-  if (typeof localStorage !== 'undefined') {
-    try { localStorage.removeItem(STORAGE_KEY); } catch { /* ignore */ }
+  if (typeof sessionStorage !== 'undefined') {
+    try { sessionStorage.removeItem(STORAGE_KEY); } catch { /* ignore */ }
   }
 }
 
@@ -68,7 +75,7 @@ export const findingFrom = (result, symbol) => {
   };
 };
 
-export async function send(text) {
+export async function send(text, focus = null) {
   const message = String(text || '').trim();
   if (!message || sending.value) return;
   if (message.toLowerCase() === '/clear') {
@@ -77,7 +84,7 @@ export async function send(text) {
   }
   const named = findAssetSymbol(message, assetsRef.value || []);
   const market = isMarketQuestion(message, named);
-  const symbol = market ? 'MARKET' : (named ?? state.value.focus ?? assetsRef.value?.[0]?.symbol ?? 'SOL');
+  const symbol = market ? 'MARKET' : (named ?? focus ?? state.value.focus ?? assetsRef.value?.[0]?.symbol ?? 'SOL');
   const requestId = `chat-${++sequence}`;
 
   const liveId = `s${sequence}`;

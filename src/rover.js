@@ -1,7 +1,9 @@
 import { shallowRef, ref } from 'vue';
 
-/** Screen-space anchors for canvas-drawn targets (radar blips). */
+/** Screen-space anchors for canvas-drawn targets (Market Flow endpoints). */
 export const pointAnchors = new Map();
+export const flowPoint = shallowRef(null);
+export const flowSpeech = shallowRef(null);
 export const layoutTick = ref(0);
 
 export const bumpLayout = () => { layoutTick.value++; };

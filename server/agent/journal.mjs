@@ -1,7 +1,7 @@
 import { appendFile, mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 
-const RUNS_DIR = join(process.cwd(), '.si', 'runs');
+const RUNS_DIR = process.env.SI_RUNS_PATH || join(process.cwd(), '.si', 'runs');
 
 export async function appendRun(record) {
   await mkdir(RUNS_DIR, { recursive: true, mode: 0o700 });

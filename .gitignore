@@ -6,6 +6,7 @@ dist/
 .si/*.token
 .si/*.seed
 .si/runs/
+.si/private/
 evidence/
 .vite/
 .si/memory.json

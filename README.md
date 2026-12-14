@@ -1,10 +1,103 @@
 # Solana Intelligence
 
-An agent-native Solana market intelligence terminal. The Radar is the agent's perception, the Living Island its presence, and contextual widgets its discoveries.
+[Watch the 2:36 pitch](https://youtu.be/sKp1KAu-Ilo) · [Judge walkthrough](https://solanaintelligence.pro/judges.html) · [Slide deck](docs/pitch/Deck.pdf) · [One-page brief](docs/pitch/Brief.pdf)
 
-Private development workspace for the CoinGecko / Superteam Long Tail hackathon. The first cut is a read-only, synthetic-data Tactical HUD. No execution, custody, paid inference, or external delivery is enabled.
+[Website](https://solanaintelligence.pro/) · [Launch the terminal](https://app.solanaintelligence.pro/) · [Developer catalog](https://solanaintelligence.pro/developers) · [Payment Explorer](https://solanaintelligence.pro/explorer)
 
-Historical SNE code must be tracked by revision and cleared for redistribution before any public release. This repository does not grant a license to the legacy code. New hackathon contributions are tracked separately in issues and pull requests.
+**How much SOL can 10 USDC buy, and what could I lose?** A first-time buyer can replay the price move, see how far SOL fell from a recent high and inspect a Jupiter quote before connecting a wallet.
+
+## Try it as a judge
+
+1. [Open the terminal](https://app.solanaintelligence.pro/) and choose **Explore without an account**. Select SOL, open **Replay**, and drag the timeline. Exit replay and switch to **Focus**.
+2. In a saved workspace, choose **Investigate SOL**. Check the largest peak-to-trough loss against the seven-day price history. In our recording it was 10.79%. The [CoinGecko](https://www.coingecko.com/) data changes over time.
+3. Review a trade for **10 USDC** and choose **Get Jupiter quote**. Compare the estimated and minimum SOL outputs. Stop before signing. The recorded estimate was about 0.175 SOL.
+
+[Judging guide](docs/long-tail.md) · [Market Flow](docs/market-flow.md) · [Test boundaries and reproducibility](docs/long-tail.md#reproduce-the-demonstration)
+
+The x402 walkthrough uses test payments and a simulated swap. A TypeScript buyer checks a creator's volume rule twice with the same request key. It gets the same receipt and the creator records one test sale.
+
+Open **Network** to find creator strategies, check a signal or delegate a free watch to Xenos. **Network → Following** opens the feed. **Network → Studio** manages listings, active watches, pending purchases and finalized revenue. See the [creator and agent walkthrough](docs/economy.md#creator-network).
+
+Visit [Developers](http://127.0.0.1:4173/developers) for the service catalog, HTTP examples and OpenAPI. [Explorer](http://127.0.0.1:4173/explorer) shows receipts published with separate payer consent. Both buying and selling are disabled by default. The [economy guide](docs/economy.md) covers the independent buyer and seller flows, test boundaries and recovery.
+
+## Run locally
+
+Use Node 24 and npm. Copy `.env.example` to `.env.local` if it does not exist. Set `COINGECKO_API_KEY` server-side for live prices. The app works without a model for structured market research. With no market key, the app reports missing data and cannot price trades. The automated browser check uses a local fixture service.
+
+```sh
+npm ci
+npm run build
+npm start
+```
+
+Open the [landing page](http://127.0.0.1:4173/) or go straight to the [terminal](http://127.0.0.1:4173/app). See the [remaster notes](docs/remaster.md) for the shared design system, demo, optional separate origins and image credits. Use `npm run dev` for local UI development. Use the Node server with HTTPS and persistent storage for shared access. Public links point to the current origin. A localhost link only works on the host machine.
+
+## See the workflow
+
+Follow SOL from the first movement to a swap estimate. These three captures show read-only requests. Market data is [provided by CoinGecko](https://www.coingecko.com/) and the swap estimate comes from Jupiter.
+
+![Xenos following SOL alongside other watched assets in Market Flow](docs/screenshots/market-flow.png)
+
+<details>
+<summary>Inspect the data offer, swap preview and simulated creator sale</summary>
+
+![SOL research with a 0.005 USDC CoinGecko x402 offer awaiting approval](docs/screenshots/research.png)
+
+![Jupiter preview for 10 USDC with estimated SOL, minimum received, fees and price impact](docs/screenshots/quote.png)
+
+The last capture shows a local simulation. An external TypeScript agent bought a volume report and retried its request. Studio recorded one sale. No funds moved.
+
+![Network Studio showing a single simulated sale worth 0.05 USDC](docs/screenshots/studio.png)
+
+</details>
+
+Run `npm run demo -- --check` after installing Playwright Chromium to try the sandbox without a market key. The [Long Tail guide](docs/long-tail.md) covers video recording, test conditions and the submission checklist.
+
+## Try two separate sessions
+
+1. Choose an agent color and voice on the landing page, then select **Set up my agent**. You can also start at `/app`. Register a handle and password. Choose **Use default layout** or customize assets, agent voice, color, permissions and widgets. Drag the Market Pulse panel on desktop. The compact layout exposes market panels from the top bar.
+2. Use **Discover** or press `/` to search by name or symbol, sort by volume or 24h change and watch an asset. Select a coin in Market Flow or in the watchlist. Open the agent below Market Flow to see a price snapshot and draft a question. Enter sends it, Shift+Enter adds a line and Escape minimizes the chat. Select a metric in the reply to inspect its source. Click **Investigate** in Market Flow to save a private report. The optional model bridge is documented in [.si/README.md](.si/README.md). Model calls can incur costs. The assistant shows source metrics when a response cannot be validated.
+3. Use **Trade**, enter a USD size and review the current reference. Paper accounts start with $10,000 simulated cash. The ledger excludes fees, slippage and latency. A review expires within one minute.
+4. Open your handle, publish your profile, then publish a specific record. In another browser profile, visit `/@handle` or `/@handle/record-id`. Sign in with a different account to follow, clone or review a copy. Copying requests fresh data and requires an independent amount and confirmation.
+5. Return to **Activity**. Marking a batch seen advances your cursor. Dismissing an alert is separate. Withholding a profile removes all public records until you publish them again. Previously copied layouts and downloaded information cannot be recalled.
+
+## How CoinGecko API is used
+
+The server reads the Solana ecosystem market list, market charts, pool reserves, OHLC, global metrics and available news. Market Flow uses seven-day price samples, recent quotes, paired returns and volume. Read the [timeline guide](docs/market-flow.md) for the data limits. An asset's price, reported liquidity, observation time and volume baseline provide evidence for the analyst, research cards and trade review. Alerts compare a new observed price with the last baseline, resetting after a crossing or a day. The two-minute background check needs a running server and available upstream data.
+
+## How Solana is used
+
+The server resolves Solana token mints and queries on-chain liquidity via CoinGecko. Wallet Standard and compatible injected wallets can sign a single-use Ed25519 ownership challenge. The verified address persists. No signing authority is delegated. Solana keys and recovery phrases never belong in this project.
+
+Select **Trade → Review trade → Get Jupiter quote** for a live USDC route without sharing a wallet address. Native mainnet execution is off by default. See [Jupiter execution and verification](docs/economy.md#native-swap-review) for the simulation, signing and recovery boundaries.
+
+An optional handoff opens the selected USDC pair on Jupiter. Enter the amount again there, check all route and wallet details, and sign there. A handoff is pending until the owner supplies a signature. The server checks a finalized Solana transaction for a Jupiter v6 instruction, linked signer, time window and matching balance directions. The record uses net USDC and token balance changes. These can include other transfers or SOL rent and do not prove a specific execution price or that the original estimate was filled. Sharing the signature can identify the wallet. Other routes can remain unverified.
+
+## Storage and controls
+
+See [Railway deployment](docs/railway.md) for the production domains, persistent volume and release procedure.
+
+Accounts, scrypt password verifiers, hashed sessions, preferences, monitor baselines, paper balances and publication records live in `.si/private/workspaces.sqlite` by default. Keep this directory and `.si/runs` private. The latter contains analyst inputs and responses. Conversation display history is scoped to a browser tab and account. SQLite is intended for one persistent server. There is no password reset service. Use HTTPS, retain the original Host header and set X-Forwarded-Proto at a trusted proxy. Keep Vite local.
+
+The user can disable personal monitoring, investigations and trade preparation independently. The optional system-wide scanner and Telegram bot use public market data. They are separate from personal alerts. Keep `SI_AUTONOMY=0` and omit the bot token to disable those services.
+
+## Verification
+
+```sh
+npm test
+npx playwright install chromium
+npm run test:space
+npm run test:economy
+node scripts/visual-check.mjs
+```
+
+The workspace check starts an isolated server with an in-memory database, a test signing key, local market fixtures and no real trades. It checks landing and terminal bundle isolation, five viewport widths, keyboard focus, reduced motion, automated axe accessibility rules, personalization, session recovery and the two-account flow. The economy check runs local settlement fixtures and [read-only browser checks](docs/economy.md#demo-runbook). Both live browser checks use the configured CoinGecko account. Screenshots under `evidence/space-test-*` contain test data. Live captures go under `evidence/personal/`.
+
+## December 2026 work
+
+This repository began on December 8, 2026. Work since December 1 for Long Tail includes the CoinGecko integration, Market Flow, Xenos, persistent workspaces, profile publication, follow and clone, assisted copy trading, the journal and native Jupiter swap review. Network lets creators publish rules and sell derived research. The x402 buyer, seller, SDK, MCP server and opt-in Explorer support that workflow. See [provenance](PROVENANCE.md) for earlier interface components and design references.
+
+The rights holder authorized redistribution of the three historical UI adaptations listed in [PROVENANCE.md](PROVENANCE.md). This repository does not grant a license to the legacy code.
 
 ## Horizontal construction invariant
-Evolve perception, shared context, agent presence, evidence and distribution as interoperable capabilities of one workspace. Do not build independent vertical dashboards, a disconnected chat, or competing state stores. Desktop keeps the Radar central with lateral floating widgets; compact layouts retain a horizontal widget tray. Every increment must preserve an end-to-end interaction and qualify the shared contracts. See [SI-01.1 receipts](docs/SI-01.1.md).
+Evolve perception, shared context, agent presence, evidence and distribution as interoperable capabilities of one workspace. Do not build independent vertical dashboards, a disconnected chat, or competing state stores. Desktop centers Market Flow between optional side panels. Compact layouts retain a horizontal widget tray. Every increment must preserve an end-to-end interaction and qualify the shared contracts. See [SI-01.1 receipts](docs/SI-01.1.md).

@@ -1,15 +1,14 @@
 <template>
-  <WidgetBase title="ASSET EVIDENCE" widget-id="asset_evidence" anchor="right" :initial-y="300" @close="$emit('close')">
-    <div class="evidence" data-testid="finding" :data-symbol="finding.symbol" :data-request="finding.id" :data-source="finding.source" :data-run="finding.runId">
+  <WidgetBase title="ASSET EVIDENCE" widget-id="asset_evidence" anchor="right" :initial-y="84" @close="$emit('close')">
+    <div class="evidence" data-testid="finding" :data-symbol="finding.symbol" :data-request="finding.id" :data-source="finding.source">
       <div class="evidence-head">
         <strong>{{ finding.symbol }}</strong>
         <span class="state" :class="{ hot: finding.anomaly }">{{ stateLabel }}</span>
       </div>
 
-      <div class="evidence-number">{{ rvolLabel }}<small v-if="Number.isFinite(finding.rvol)">×</small></div>
+      <div v-if="Number.isFinite(finding.rvol)" class="evidence-number">{{ rvolLabel }}<small v-if="Number.isFinite(finding.rvol)">×</small></div>
       <div v-if="Number.isFinite(finding.rvol)" class="evidence-threshold">RVOL · threshold ≥ {{ finding.threshold }}×</div>
-      <div v-else class="evidence-threshold">RVOL unavailable · shallow feed</div>
-      <p class="evidence-verdict">{{ finding.anomaly ? 'Volume surge confirmed' : Number.isFinite(finding.rvol) ? 'Volume within normal range' : 'Volume evidence unavailable' }}</p>
+      <p class="evidence-verdict">{{ finding.anomaly ? 'Volume surge confirmed' : Number.isFinite(finding.rvol) ? 'Volume within normal range' : 'No volume baseline for this asset' }}</p>
 
       <template v-if="finding.document">
         <p v-if="finding.document.hypothesis" class="hypothesis" data-testid="hypothesis">{{ finding.document.hypothesis }}</p>
@@ -28,15 +27,13 @@
 
       <dl v-else class="metrics">
         <div><dt>Price</dt><dd>{{ formatPrice(finding.price) }}</dd></div>
-        <div v-if="finding.change24h!==null"><dt>24h</dt><dd>{{ finding.change24h.toFixed(2) }}%</dd></div>
+        <div v-if="Number.isFinite(finding.change24h)"><dt>24h</dt><dd>{{ finding.change24h.toFixed(2) }}%</dd></div>
         <div v-if="finding.liquidityUsd"><dt>Liquidity</dt><dd>{{ formatUsd(finding.liquidityUsd) }}</dd></div>
       </dl>
 
       <footer class="evidence-foot">
-        <span>{{ finding.source }} · {{ fetchedLabel }}</span>
-        <span v-if="finding.runId">{{ finding.runId }}</span>
+        <span>CoinGecko · {{ fetchedLabel }}</span>
         <span v-if="finding.sources.length">{{ finding.sources.length }} CoinGecko sources</span>
-        <span v-if="callCount">{{ callCount }} calls / {{ traceMs }} ms</span>
       </footer>
     </div>
   </WidgetBase>
@@ -85,19 +82,19 @@ const formatMetric = block => {
 .evidence{display:flex;flex-direction:column;gap:8px}
 .evidence-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
 .evidence-head strong{font-family:var(--font-display);font-size:1.35rem;font-weight:500;letter-spacing:.06em;color:var(--brand-ink)}
-.state{font-size:.48rem;letter-spacing:.14em;color:var(--muted);border:1px solid var(--line);padding:2px 5px;border-radius:2px}
+.state{font-size:10px;letter-spacing:.14em;color:var(--muted);border:1px solid var(--line);padding:2px 5px;border-radius:2px}
 .state.hot{color:var(--signal);border-color:var(--line-hot)}
 .evidence-number{font-family:var(--font-display);font-size:2.7rem;font-weight:400;line-height:1;color:var(--signal);letter-spacing:.02em}
 .evidence-number small{font-size:1.2rem;color:var(--signal-soft);margin-left:2px}
-.evidence-threshold{font-size:.5rem;letter-spacing:.12em;text-transform:uppercase;color:var(--dim)}
-.evidence-verdict{margin:0;font-size:.62rem;color:var(--brand-accent)}
-.hypothesis{margin:2px 0 0;padding-left:8px;border-left:1px solid var(--line-hot);font-size:.65rem;line-height:1.55;color:var(--ink)}
+.evidence-threshold{font-size:10px;letter-spacing:.04em;text-transform:uppercase;color:var(--dim)}
+.evidence-verdict{margin:0;font:13px var(--ui);color:var(--brand-accent)}
+.hypothesis{margin:2px 0 0;padding-left:8px;border-left:1px solid var(--line-hot);font:13px var(--ui);line-height:1.55;color:var(--ink)}
 .metrics{display:grid;gap:0;margin:4px 0 0}
 .metrics div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:baseline;padding:5px 0;border-bottom:1px solid rgba(156,181,166,.08)}
 .metrics div:last-child{border-bottom:0}
-dt{font-size:.5rem;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+dt{font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
 dd{margin:0;font-family:var(--font-display);font-size:1.05rem;letter-spacing:.03em;color:var(--brand-ink);font-variant-numeric:tabular-nums}
 .spark{display:block;width:100%;height:44px;margin:4px 0 2px}
 .spark rect{fill:var(--signal)}
-.evidence-foot{display:grid;gap:2px;padding-top:6px;border-top:1px solid var(--line);font-size:.48rem;line-height:1.5;letter-spacing:.06em;color:var(--dim);overflow-wrap:anywhere}
+.evidence-foot{display:grid;gap:2px;padding-top:6px;border-top:1px solid var(--line);font-size:10px;line-height:1.5;letter-spacing:.06em;color:var(--dim);overflow-wrap:anywhere}
 </style>

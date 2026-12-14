@@ -1,92 +1,188 @@
 <template>
   <aside class="watchlist">
     <header>
-      <span>Watchlist</span>
-      <small>{{ assets.length }} assets</small>
+      <span>Watchlist</span><small>{{ assets.length }}</small>
+      <button @click="sorting = (sorting + 1) % 3" :data-hint="'Sort by ' + sorts[(sorting + 1) % 3].label">
+        <ArrowDownWideNarrow :size="15" />{{ sorts[sorting].label }}
+      </button>
     </header>
-
-    <ol>
+    <ol role="presentation">
       <li
-        v-for="asset in ordered"
-        :key="asset.symbol"
-        :class="{ active: asset.symbol === state.focus }"
-        :data-xenos-anchor="'asset:' + asset.symbol"
-        @click="select(asset)"
+        v-for="a in ordered"
+        :key="a.id"
+        role="button"
+        tabindex="0"
+        :aria-pressed="a.symbol === selected"
+        :class="{ active: a.symbol === selected }"
+        :data-xenos-anchor="'asset:' + a.symbol"
+        @keydown.enter="select(a)"
+        @keydown.space.prevent="select(a)"
+        @click="select(a)"
       >
-        <div class="row-top">
-          <img v-if="icons[asset.symbol] && !failed[asset.symbol]" class="icon" :src="icons[asset.symbol]" alt="" @error="failed[asset.symbol] = true" />
-          <span v-else class="icon monogram">{{ asset.symbol.slice(0, 2) }}</span>
-          <span class="sym">{{ asset.symbol }}</span>
-          <span class="price">{{ price(asset.price) }}</span>
-          <span class="chg" :class="{ up: (asset.change24h ?? 0) >= 0, down: (asset.change24h ?? 0) < 0 }">{{ pct(asset.change24h) }}</span>
-        </div>
-
-        <svg class="spark" viewBox="0 0 100 22" preserveAspectRatio="none" aria-hidden="true">
-          <polyline :points="spark(asset)" />
-        </svg>
-
-        <div class="row-bot">
-          <span v-if="Number.isFinite(asset.rvol)">RVOL {{ asset.rvol.toFixed(2) }}×</span>
-          <span v-else>VOL {{ usd(asset.volume24h) }}</span>
-          <span v-if="Number.isFinite(asset.liquidityUsd)">LIQ {{ usd(asset.liquidityUsd) }}</span>
-          <span v-else>7D {{ pct(asset.change7d) }}</span>
-          <span class="score">{{ asset.score?.toFixed(1) ?? '--' }}</span>
-        </div>
+        <img
+          v-if="icons[a.symbol] && !failed[a.symbol]"
+          class="icon"
+          :src="icons[a.symbol]"
+          alt=""
+          @error="failed[a.symbol] = true"
+        />
+        <span v-else class="icon monogram">{{ a.symbol.slice(0, 2) }}</span>
+        <span class="ticker"
+          ><strong class="sym">{{ a.symbol }}</strong
+          ><small>{{ a.name }}</small></span
+        >
+        <TrendLine :series="a.sparkline" :label="a.symbol" />
+        <span class="value"
+          ><strong>{{ price(a.price) }}</strong
+          ><small :class="{ gain: a.change24h > 0, loss: a.change24h < 0 }">{{
+            pct(a.change24h)
+          }}</small></span
+        >
       </li>
     </ol>
+    <p v-if="!assets.length">Waiting for watchlist prices…</p>
   </aside>
 </template>
-
 <script setup>
-import { computed, reactive } from 'vue';
+import { computed, reactive, ref } from 'vue';
+import { ArrowDownWideNarrow } from 'lucide-vue-next';
 import { icons } from '../icons.js';
-import { assets as assetsRef, state, dispatch } from '../state.js';
-
-const assets = computed(() => assetsRef.value ?? []);
+import { assets as market, state, dispatch } from '../state.js';
+import { prefs, pct, usd } from '../presence.js';
+import TrendLine from './TrendLine.vue';
+const assets = computed(() =>
+  market.value.filter((a) => !prefs.value.assets.length || prefs.value.assets.includes(a.id)),
+);
+const selected = computed(() => state.value.focus || assets.value[0]?.symbol);
 const failed = reactive({});
-const ordered = computed(() => [...assets.value].sort((a, b) => (b.score ?? 0) - (a.score ?? 0)));
-
-function select(asset) {
-  dispatch({ type: 'focus_asset', symbol: asset.symbol });
+const sorting = ref(0);
+const sorts = [
+  { key: 'score', label: 'Score' },
+  { key: 'change24h', label: '24h' },
+  { key: 'volume24h', label: 'Volume' },
+];
+const ordered = computed(() => {
+  const key = sorts[sorting.value].key;
+  return [...assets.value].sort((a, b) => (b[key] ?? -Infinity) - (a[key] ?? -Infinity));
+});
+function select(a) {
+  dispatch({ type: 'focus_asset', symbol: a.symbol });
 }
-
-const price = value => !Number.isFinite(value) ? '--' : value >= 1 ? `$${value.toFixed(2)}` : `$${value.toPrecision(4)}`;
-const pct = value => Number.isFinite(value) ? `${value >= 0 ? '+' : ''}${value.toFixed(2)}%` : '--';
-const usd = value => !Number.isFinite(value) ? '--' : value >= 1e9 ? `$${(value / 1e9).toFixed(2)}B` : value >= 1e6 ? `$${(value / 1e6).toFixed(1)}M` : `$${Math.round(value).toLocaleString('en-US')}`;
-
-function spark(asset) {
-  const series = asset.sparkline ?? [];
-  if (series.length < 2) return '';
-  const min = Math.min(...series);
-  const max = Math.max(...series);
-  const span = max - min || 1;
-  return series.map((value, index) => {
-    const x = (index / (series.length - 1)) * 100;
-    const y = 20 - ((value - min) / span) * 18;
-    return `${x.toFixed(1)},${y.toFixed(1)}`;
-  }).join(' ');
-}
+const price = (v) => (v > 0 && v < 1 ? '$' + v.toPrecision(4) : usd(v));
 </script>
-
 <style scoped>
-.watchlist{grid-row:2;grid-column:1;display:flex;flex-direction:column;min-height:0;border-right:1px solid var(--line);background:var(--panel);backdrop-filter:blur(10px)}
-@media(max-width:900px){.watchlist{display:none}}
-.watchlist header{display:flex;align-items:baseline;justify-content:space-between;padding:12px 14px;border-bottom:1px solid var(--line);font-size:.55rem;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
-.watchlist header small{color:var(--dim);font-size:.5rem}
-ol{list-style:none;margin:0;padding:0;overflow-y:auto;min-height:0}
-li{padding:10px 14px;border-bottom:1px solid rgba(156,181,166,.08);cursor:pointer;transition:background var(--motion-instant) linear}
-li:hover{background:rgba(183,255,95,.04)}
-li.active{background:rgba(183,255,95,.07);box-shadow:inset 2px 0 0 var(--signal)}
-.row-top{display:flex;align-items:baseline;gap:8px}
-.sym{font-size:.62rem;letter-spacing:.12em;color:var(--brand-ink)}
-.icon{width:14px;height:14px;border-radius:50%;flex:none;display:inline-grid;place-items:center;object-fit:cover}
-.monogram{font-size:7px;letter-spacing:0;color:var(--dim);border:1px solid var(--line)}
-.price{margin-left:auto;font-family:var(--font-display);font-size:1rem;color:var(--ink);font-variant-numeric:tabular-nums}
-.chg{font-size:.55rem;font-variant-numeric:tabular-nums}
-.chg.up{color:var(--signal)}
-.chg.down{color:var(--danger)}
-.spark{display:block;width:100%;height:22px;margin:5px 0 3px}
-.spark polyline{fill:none;stroke:var(--signal-soft);stroke-width:1;vector-effect:non-scaling-stroke}
-.row-bot{display:flex;gap:10px;font-size:.48rem;letter-spacing:.08em;text-transform:uppercase;color:var(--dim)}
-.row-bot .score{margin-left:auto;color:var(--brand-accent);font-family:var(--font-display);font-size:.8rem;letter-spacing:.02em}
+.watchlist {
+  grid-row: 2;
+  grid-column: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--panel);
+  overflow: hidden;
+}
+header {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font: 600 15px var(--ui);
+  padding: 15px 16px;
+  border-bottom: 1px solid var(--line);
+}
+header small {
+  font: 11px var(--font-mono);
+  padding: 3px 6px;
+  border-radius: 5px;
+  background: #ffffff09;
+  color: var(--muted);
+}
+header button {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--muted);
+  background: none;
+  border: none;
+  padding: 4px 0;
+  font: 12px var(--ui);
+  margin-left: auto;
+}
+header button:hover {
+  color: var(--signal);
+}
+ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+li {
+  display: grid;
+  grid-template-columns: 28px minmax(48px, 1fr) minmax(26px, 0.8fr) minmax(78px, auto);
+  align-items: center;
+  gap: 9px;
+  padding: 14px 14px;
+  min-height: 68px;
+  cursor: pointer;
+  border-bottom: 1px solid var(--line);
+}
+li:hover {
+  background: #ffffff05;
+}
+li.active {
+  box-shadow: inset 3px 0 var(--signal);
+  background: color-mix(in srgb, var(--signal) 6%, transparent);
+}
+.icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+}
+.monogram {
+  display: grid;
+  place-items: center;
+  background: #243339;
+  font-size: 11px;
+}
+.ticker,
+.value {
+  display: grid;
+  gap: 4px;
+}
+.value {
+  text-align: right;
+}
+strong {
+  font: 500 12px var(--font-mono);
+}
+.sym {
+  font: 600 13px var(--ui);
+}
+small,
+p {
+  font: 11px var(--ui);
+  color: var(--muted);
+}
+.value small {
+  font: 11px var(--font-mono);
+}
+.ticker > * {
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.gain {
+  color: var(--gain);
+}
+.loss {
+  color: var(--loss);
+}
+p {
+  padding: 0 15px;
+}
+@media (max-width: 900px) {
+  .watchlist {
+    display: none;
+  }
+}
 </style>

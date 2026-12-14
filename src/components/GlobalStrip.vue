@@ -33,9 +33,8 @@ const timeLabel = computed(() => global.value?.fetchedAt ? new Date(global.value
 <template>
   <header class="global-strip">
     <div class="brand">
-      <span class="pulse" aria-hidden="true"></span>
-      <strong>SNE INTELLIGENCE</strong>
-      <small>{{ error ? 'DEGRADED' : 'LIVE' }} · {{ timeLabel }}</small>
+      <span :class="{muted:!global||error}" class="pulse" aria-hidden="true"></span>
+      <small>{{ error ? 'Offline' : global ? 'Live · '+timeLabel : 'Syncing' }}</small>
     </div>
 
     <a
@@ -51,11 +50,11 @@ const timeLabel = computed(() => global.value?.fetchedAt ? new Date(global.value
     <dl class="metrics">
       <div><dt>Market cap</dt><dd>{{ fmtUsd(global?.marketCap) }}</dd></div>
       <div><dt>Volume 24h</dt><dd>{{ fmtUsd(global?.volume24h) }}</dd></div>
-      <div><dt>BTC dominance</dt><dd>{{ pct(global?.btcDominance) }}</dd></div>
+      <div><dt>BTC dominance</dt><dd>{{ Number.isFinite(global?.btcDominance) ? global.btcDominance.toFixed(1)+'%' : '—' }}</dd></div>
       <div><dt>Assets</dt><dd>{{ global?.activeCryptos ?? '--' }}</dd></div>
     </dl>
 
-    <div class="trending">
+    <div v-if="global?.trending?.length" class="trending">
       <span class="lbl">Trending</span>
       <span v-for="coin in (global?.trending ?? []).slice(0, 3)" :key="coin.id" class="coin">
         {{ coin.symbol }}

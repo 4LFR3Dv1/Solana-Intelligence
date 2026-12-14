@@ -63,6 +63,7 @@ export function compileInvestigation(raw, observation, { now = () => new Date().
 
   const hypothesis = doc.hypothesis === undefined ? null : shortString(doc.hypothesis, 600, 'hypothesis_invalid');
 
+  if (hypothesis && /\d/.test(hypothesis)) throw new CompileError('numeric_narrative');
   const inputBlocks = Array.isArray(doc.blocks) ? doc.blocks : [];
   if (!inputBlocks.length) throw new CompileError('blocks_missing');
   if (inputBlocks.length > MAX_BLOCKS) throw new CompileError('blocks_too_many');
@@ -75,6 +76,7 @@ export function compileInvestigation(raw, observation, { now = () => new Date().
     seen.add(id);
 
     if (block.type === 'text') {
+      if (/\d/.test(block.content)) throw new CompileError('numeric_narrative');
       return { id, type: 'text', content: shortString(block.content, MAX_TEXT, 'text_invalid') };
     }
 
@@ -106,7 +108,7 @@ export function compileInvestigation(raw, observation, { now = () => new Date().
   if (inputCommands.length > MAX_COMMANDS) throw new CompileError('commands_too_many');
   const commands = inputCommands.map(command => {
     const handler = ALLOWED_COMMANDS[command?.type];
-    if (!handler) throw new CompileError('command_unknown', String(command?.type));
+    if (!Object.hasOwn(ALLOWED_COMMANDS,command?.type)) throw new CompileError('command_unknown', String(command?.type));
     return handler(command, observation);
   });
 

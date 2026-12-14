@@ -1,0 +1,86 @@
+:root {
+  --sans: 'Manrope Variable', system-ui, sans-serif;
+  --night: #0c0b11;
+  --slate: #18171f;
+  --rule: #ffffff16;
+  --paper: #faf9ff;
+  --lavender: #bda9ff;
+  --mint: #7cebc6;
+  --rose: #ff8d9f;
+  --soft-ink: #b7b3c6;
+  --quick: 180ms;
+  --glide: 400ms;
+  --arrive: 600ms;
+  --ease-soft: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-control: cubic-bezier(0.4, 0, 0.2, 1);
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  font-family: var(--sans);
+  background: var(--night);
+  color: var(--paper);
+  -webkit-font-smoothing: antialiased;
+}
+.wordmark {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  text-decoration: none;
+  white-space: nowrap;
+  color: var(--paper);
+}
+.wordmark b {
+  font: 750 19px var(--sans);
+  letter-spacing: -0.055em;
+}
+.wordmark img {
+  flex-shrink: 0;
+  filter: drop-shadow(0 2px 7px #a07af739);
+  transition: transform var(--glide) var(--ease-soft), filter var(--glide) var(--ease-soft);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .wordmark:is(:hover, :focus-visible) img {
+    transform: translateY(-2px) rotate(-8deg) scale(1.08);
+    filter: drop-shadow(0 3px 9px #ae8cff77);
+  }
+}
+:focus-visible {
+  outline: 3px solid var(--mint);
+  outline-offset: 4px;
+}
+@keyframes si-enter {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes si-float {
+  0%,
+  100% {
+    translate: 0 -2%;
+    rotate: -2deg;
+  }
+  50% {
+    translate: 0 2%;
+    rotate: 2deg;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto !important;
+  }
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}

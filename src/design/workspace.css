@@ -1,0 +1,543 @@
+.si-root .wordmark {
+  color: var(--paper);
+  text-decoration: none;
+}
+.si-root .wordmark img {
+  width: 26px;
+  height: 26px;
+}
+.si-root .si-nav .wordmark b {
+  letter-spacing: -0.05em;
+  font-weight: 740;
+}
+.si-nav button,
+.si-ui :is(a, button) {
+  touch-action: manipulation;
+}
+.si-nav.si-ui button {
+  padding: 8px 11px;
+  border-radius: 10px;
+  font-weight: 630;
+}
+.si-nav.si-ui button[data-hint='Profile and journal'] span {
+  max-width: 14ch;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.si-nav.si-ui .si-primary {
+  border-radius: 30px;
+}
+.si-root .si-nav button[data-hint='Discover'] {
+  border: 1px solid var(--line);
+  background: #ffffff07;
+}
+.si-root .si-ui button:not(:disabled):active {
+  transform: scale(0.98);
+}
+.si-root .si-ui :is(button, a, input, .si-choice):focus-visible,
+.workspace button:focus-visible {
+  outline: 2px solid var(--signal);
+  outline-offset: -2px;
+}
+.si-root .si-ui .si-primary:focus-visible,
+.si-root .si-ui .colors button:focus-visible {
+  outline-color: #0d0a18;
+  outline-offset: -4px;
+}
+.si-ui .si-frame,
+.si-public {
+  animation: si-enter var(--glide) var(--ease-soft);
+}
+.si-ui .quote-review {
+  animation: si-enter 0.22s var(--ease-control);
+  outline: none;
+}
+.si-modal-enter-active,
+.si-modal-leave-active {
+  transition: opacity 0.2s var(--ease-control);
+}
+.si-modal-enter-active {
+  transition-duration: 0.32s;
+}
+.si-modal-leave-active {
+  pointer-events: none;
+}
+.si-modal-enter-from,
+.si-modal-leave-to {
+  opacity: 0;
+}
+.si-ui .si-sheet {
+  outline: none;
+  animation: si-modal-open 0.36s var(--ease-soft);
+}
+.si-modal-leave-active .si-sheet {
+  animation: si-modal-close 0.2s ease-in both;
+}
+@keyframes si-modal-open {
+  from {
+    opacity: 0;
+    transform: translateY(22px) scale(0.95);
+  }
+  68% {
+    opacity: 1;
+    transform: translateY(-2px) scale(1.003);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes si-modal-close {
+  to {
+    transform: translateY(10px) scale(0.97);
+  }
+}
+.si-ui .si-form h1 {
+  animation: si-enter 0.32s var(--ease-soft);
+}
+.si-ui .si-form {
+  position: relative;
+}
+.si-ui .si-back-home {
+  display: none;
+}
+.si-start {
+  background: radial-gradient(ellipse at 15% 55%, var(--glow), transparent 62%), #0c0b12f5;
+}
+.guest-terminal {
+  height: 100dvh;
+  overflow: auto;
+  background: #100f17;
+  color: var(--paper);
+  font-family: var(--sans);
+}
+.guest-terminal header, .guest-terminal footer {
+  display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;
+  padding:12px 18px;border-bottom:1px solid var(--rule);
+}
+.guest-terminal header button,.guest-setup .guest-skip {
+  background:var(--lavender);color:#161223;border:0;border-radius:22px;
+  padding:10px 15px;font:700 14px var(--sans);cursor:pointer;
+}
+.guest-terminal footer,.guest-terminal footer a{font-size:12px;color:var(--soft-ink)}
+.guest-terminal .guest-board .market-flow{height:max(340px,calc(100dvh - 280px))}
+.si-start.guest-setup {
+  padding:12px;background:#08061055;backdrop-filter:blur(1.5px);
+}
+.si-start.guest-setup .si-frame {
+  width:min(100%,450px);display:block;min-height:0;max-height:calc(100dvh - 24px);overflow:auto;
+  border-radius:24px;box-shadow:0 24px 100px #0009;background:#191821;
+}
+.guest-setup .si-art {display:none}
+.si-start.guest-setup .si-frame .si-form {min-height:0;padding:24px;gap:12px}
+.guest-setup .si-form :is(h1,p,small,.si-steps,.si-actions){margin:0}
+.guest-setup .si-form h1 {font-size:30px}
+.guest-setup .si-form .guest-skip {justify-content:center;width:100%;color:var(--lavender);background:#bda9ff10}
+@media(max-width:600px),(max-height:740px){
+  .guest-terminal header .wordmark b{display:none}
+  .si-start.guest-setup .si-frame .si-form {padding:16px;gap:8px}
+  .si-start.guest-setup .si-form .si-back-home {display:none}
+  .si-start.guest-setup .si-frame {align-self:flex-end;margin: auto auto 0}
+  .si-start.guest-setup .si-form #handle-format {font-family:var(--sans)}
+  .guest-setup .si-form h1 {font-size:24px;line-height:1.15}
+  .guest-setup .si-form p,.guest-setup .si-form label {font-size:13px;line-height:1.3}
+  .guest-setup .si-form small {font-size:11px;line-height:1.25}
+  .si-start.guest-setup .si-form input:not([type=checkbox]) {min-height:38px;height:38px;font-size:16px;padding:6px 10px}
+  .guest-setup .si-form .si-actions {display:flex;gap:5px;flex-wrap:wrap}
+  .si-start.guest-setup .si-form button {min-height:34px;font-size:12px;padding:6px 8px}
+  .si-start.guest-setup .si-form .si-steps button {padding:5px 0;font-size:11px}
+}
+.si-start .si-art {
+  background:
+    radial-gradient(ellipse, var(--glow), transparent 69%), linear-gradient(150deg, #151122, #100e16);
+}
+.si-art .wordmark {
+  align-self: flex-start;
+}
+.si-frame:focus {
+  outline: none;
+}
+.si-ui .si-kicker {
+  font-size: 10px;
+  letter-spacing: 0.085em;
+}
+.si-ui .si-steps button {
+  font-size: 12px;
+  font-weight: 650;
+}
+.si-ui .si-check {
+  font-size: 13px;
+}
+.si-ui .si-check input {
+  flex: none;
+}
+.si-ui .si-check .si-choice {
+  margin-left: auto;
+  width: auto;
+}
+.si-ui .si-form :is(input:not([type='checkbox']), .si-choice) {
+  background: #111019;
+}
+.si-ui :is(.si-choice, input) {
+  border-radius: 12px;
+  min-height: 44px;
+}
+.si-ui input[type='checkbox'] {
+  min-height: auto;
+}
+.si-ui .si-actions .si-primary,
+.si-sheet .si-primary {
+  border-radius: 40px;
+  min-height: 44px;
+  font-weight: 700;
+}
+.si-ui .si-actions {
+  flex-wrap: wrap;
+}
+.si-ui .si-actions button {
+  flex: auto;
+}
+.si-sheet > header .xenos {
+  width: 34px;
+  height: 34px;
+}
+.si-sheet > header .si-kicker {
+  min-width: 0;
+  text-transform: none;
+  font: 600 14px var(--sans);
+  letter-spacing: -0.02em;
+}
+.si-sheet > header .si-kicker :is(strong, span:not(.xenos)) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.si-sheet > header .si-kicker span:not(.xenos) {
+  color: var(--soft);
+  font-size: 12px;
+  font-weight: 500;
+}
+.si-ui .si-sheet > header button {
+  flex: none;
+  border-radius: 50%;
+  padding: 10px;
+}
+.si-sheet .wrap {
+  flex-wrap: wrap;
+}
+.si-sheet > h2,
+.si-sheet .wrap > h2,
+.si-sheet .si-line > a,
+.si-public-id > div {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.si-ui .si-sheet {
+  overscroll-behavior: contain;
+  padding-bottom: max(28px, env(safe-area-inset-bottom));
+}
+.si-ui .si-sheet :is(.si-row, .si-line) > * {
+  min-width: 0;
+}
+.si-sheet p {
+  line-height: 1.6;
+}
+.si-ui .si-sheet .si-card {
+  border-radius: 18px;
+}
+.si-ui .si-sheet > .si-card {
+  box-shadow: inset 0 1px 0 #ffffff06;
+}
+.si-ui .si-line button {
+  flex-shrink: 0;
+}
+.si-ui .si-public-id {
+  padding: 26px;
+  border-radius: 24px;
+  background: linear-gradient(110deg, var(--glow), #ffffff03);
+  border: 1px solid var(--edge);
+}
+.si-public-id p,
+.si-sheet p {
+  white-space: pre-line;
+}
+.si-public-id .si-kicker {
+  overflow-wrap: anywhere;
+}
+.si-visit .si-public > .si-row {
+  flex-wrap: wrap;
+}
+.si-public .si-row .wordmark b {
+  font-size: 16px;
+}
+.si-ui .si-stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.si-stats div {
+  display: grid;
+  align-content: center;
+  gap: 5px;
+  padding: 16px;
+  border-radius: 15px;
+  background: linear-gradient(135deg, var(--glow), #fff1);
+  font-size: 12px;
+  color: var(--soft);
+  overflow-wrap: anywhere;
+}
+.si-stats strong {
+  font-size: clamp(16px, 4vw, 21px);
+  color: var(--paper);
+  letter-spacing: -0.04em;
+}
+.si-ui .trade-size {
+  font: 620 30px var(--sans);
+  letter-spacing: -0.04em;
+}
+.trade-side button {
+  flex: 1;
+}
+.si-ui .trade-side button[aria-pressed='true']:first-child {
+  color: var(--gain);
+  border-color: var(--gain);
+  background: #6ffdcc0d;
+}
+.si-ui .trade-side button[aria-pressed='true']:nth-child(2) {
+  color: var(--loss);
+  border-color: var(--loss);
+  background: #ff718c10;
+}
+.si-ui .quote-review progress {
+  width: 100%;
+  height: 4px;
+  accent-color: var(--signal);
+}
+.si-ui .quote-review .si-row {
+  gap: 6px;
+  font-size: 12px;
+  color: var(--soft);
+}
+.quote-review b {
+  font: 500 13px var(--font-mono);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.si-segments {
+  display: flex;
+  gap: 4px;
+  background: #0e0d15;
+  padding: 4px;
+  border-radius: 12px;
+  flex-wrap: wrap;
+}
+.si-ui .si-segments button {
+  flex: 1;
+  border: 0;
+  font-size: 12px;
+  background: none;
+  padding: 9px 6px;
+}
+.si-ui .si-segments [aria-pressed='true'] {
+  background: var(--glow);
+  color: var(--signal);
+}
+.si-ui .find-market {
+  position: relative;
+}
+.find-market svg {
+  position: absolute;
+  left: 14px;
+  top: 14px;
+  color: var(--soft);
+}
+.si-ui .find-market input {
+  padding-left: 42px;
+}
+.market-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  border-bottom: 1px solid var(--edge);
+}
+.market-row img {
+  border-radius: 50%;
+}
+.si-ui .asset-select {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 30px minmax(52px, 1fr) minmax(30px, 0.65fr) minmax(90px, auto);
+  text-align: left;
+  background: none;
+  border: 0;
+  padding: 12px 4px;
+}
+.asset-select > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 700;
+}
+.asset-select > span:last-child {
+  text-align: right;
+  font: 500 12px var(--font-mono);
+}
+.asset-select small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 400;
+}
+.asset-select .gain {
+  color: var(--gain);
+}
+.asset-select .loss {
+  color: var(--loss);
+}
+.si-ui .asset-add {
+  padding: 9px;
+  border-radius: 50%;
+}
+.si-ui .asset-add:disabled {
+  opacity: 1;
+  background: transparent;
+  color: var(--signal);
+  border-color: transparent;
+}
+.si-root .tactical-island .xenos {
+  width: 42px;
+  height: 42px;
+}
+.si-root .workspace .field {
+  background: var(--night);
+}
+.si-root .market-map {
+  background-color: var(--night);
+}
+.si-root .workspace .market-map .zoom {
+  border-radius: 12px;
+}
+.si-root .workspace .dossier .grid,
+.si-root .workspace .dossier .viz-card {
+  border-radius: 13px;
+}
+.si-root .si-ui button:disabled:not([aria-pressed='true']) {
+  cursor: default;
+}
+@media (min-width: 901px) and (max-width: 1270px) {
+  .si-root .si-nav.si-ui button {
+    padding-inline: 8px;
+  }
+  .si-root .si-nav .wordmark {
+    margin-right: 4px;
+  }
+  .si-nav.si-ui button[data-hint='Profile and journal'] span {
+    max-width: 8ch;
+  }
+}
+@media (min-width: 901px) and (max-width: 1100px) {
+  .si-nav.si-ui
+    :is(
+      button[data-hint='Activity'],
+      button[data-hint='Network'],
+      button[data-hint='Wallet'],
+      button[data-hint='Customize']
+    )
+    span {
+    display: none;
+  }
+}
+@media (max-width: 900px) {
+  .si-nav.si-ui button,
+  .si-nav.si-ui button.si-primary {
+    padding: 9px;
+    gap: 4px;
+  }
+  .si-art .wordmark {
+    display: none;
+  }
+  .si-ui .si-back-home {
+    display: block;
+    margin-top: -12px;
+    font-size: 12px;
+    width: fit-content;
+  }
+  .si-frame .orbit-stage .xenos {
+    width: 86%;
+    height: auto;
+  }
+  .si-ui .si-frame input:not([type='checkbox']),
+  .si-ui .si-sheet input,
+  .si-ui .si-choice {
+    font-size: 16px;
+  }
+  .si-ui .si-sheet {
+    padding-inline: 16px;
+    max-height: calc(100dvh - 2 * var(--gutter));
+    border-radius: 21px;
+  }
+  .si-ui .si-sheet > header {
+    margin-inline: -16px;
+    padding: 10px 15px;
+  }
+  .si-visit .si-public-id {
+    gap: 12px;
+    padding: 18px 14px;
+  }
+  .si-root .si-nav button[data-hint='Discover'] {
+    border: 0;
+    background: none;
+  }
+}
+@media (max-width: 465px) {
+  .si-ui .si-nav button {
+    min-width: 0;
+  }
+  .si-root .si-nav .wordmark {
+    display: none;
+  }
+  .si-root .si-nav.si-ui button {
+    min-height: 38px;
+    padding-inline: 7px;
+  }
+  .si-ui .si-public > .si-row {
+    font-size: 12px;
+  }
+  .si-ui .si-public > .si-row .wordmark b {
+    font-size: 14px;
+  }
+  .si-public-id h1 {
+    font-size: 30px;
+  }
+  .si-sheet h2 {
+    font-size: 29px;
+  }
+  .si-ui .si-frame .si-form {
+    padding: 18px 16px;
+  }
+  .si-ui .si-steps {
+    gap: 5px;
+  }
+  .si-ui .si-steps button {
+    font-size: 11px;
+  }
+}
+@media (max-width: 370px) {
+  .si-root .si-nav.si-ui button {
+    padding-inline: 5px;
+  }
+  .si-nav button b {
+    font-size: 10px;
+  }
+  .si-ui .si-segments button {
+    font-size: 11px;
+  }
+  .si-ui .asset-select {
+    grid-template-columns: 30px minmax(52px, 1fr) 94px;
+  }
+  .asset-select .trend {
+    display: none;
+  }
+  .si-ui .si-stats div {
+    padding: 10px;
+  }
+}

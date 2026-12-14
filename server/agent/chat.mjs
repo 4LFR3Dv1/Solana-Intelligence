@@ -1,4 +1,4 @@
-import { buildObservation, buildMarketObservation, canonicalJson, digest } from './context.mjs';
+import { buildObservation, buildMarketObservation, canonicalJson, digest, resolveMetric } from './context.mjs';
 import { compileInvestigation, SCHEMA } from './compile.mjs';
 import { deriveIdempotencyKey, completeAgent, loadAgentConfig } from '../agent.mjs';
 import { appendRun } from './journal.mjs';
@@ -17,7 +17,7 @@ async function lastCompletedRun() {
     const lines = (await readFile(join(dir, file), 'utf8')).trim().split('\n').reverse();
     for (const line of lines) {
       const record = JSON.parse(line);
-      if (record.status === 'completed' && record.document) return record;
+      if (!record.owner && record.status === 'completed' && record.document) return record;
     }
   }
   return null;
@@ -85,7 +85,7 @@ export function buildChatPrompt(observation, message, memory = [], market = fals
     status: entry.status,
     hypothesis: typeof entry.hypothesis === 'string' ? entry.hypothesis.slice(0, 180) : null,
   }));
-  const refs = market ? MARKET_REFS : ALLOWED_REFS;
+  const refs = (market ? MARKET_REFS : ALLOWED_REFS).filter(r=>resolveMetric(observation,r));
   return [
     'You are the analyst living inside the Solana Intelligence island. The user is talking to you; answer as one continuous intelligence, not as a chatbot with a dashboard.',
     '',
@@ -117,7 +117,28 @@ export function buildChatPrompt(observation, message, memory = [], market = fals
   ].join('\n');
 }
 
-export async function chat({ message, symbol, assets = [], onStage = null }) {
+export function marketReading({market: data, symbol}, message) {
+  const broad = symbol === 'MARKET';
+  const delta = broad ? data.marketCapChange24h : data.change24h;
+  const facts = [];
+  if (Number.isFinite(delta)) {
+    const subject = broad ? 'Total market value' : 'The price';
+    const direction = delta === 0 ? 'was flat' : Math.abs(delta) < 0.5
+      ? (delta > 0 ? 'edged up' : 'edged down') : (delta > 0 ? 'rose' : 'fell');
+    facts.push(subject + ' ' + direction + ' over the past day.');
+  }
+  if (broad && Number.isFinite(data.breadth)) {
+    facts.push(data.breadth > 50 ? 'Most tracked assets gained.' : 'At most half of tracked assets gained.');
+  }
+  if (!broad && Number.isFinite(data.rvol)) {
+    const level = data.rvol < 1 ? 'below' : data.rvol > 1 ? 'above' : 'at';
+    facts.push('Trading volume is ' + level + ' its seven-day average.');
+  }
+  if (/why|cause|reason|por que/i.test(message)) facts.push('These readings alone cannot establish the cause.');
+  return facts.join(' ') || 'Here are the available market readings.';
+}
+
+export async function chat({ message, symbol, assets = [], onStage = null, owner = null, history = [], voice = "Brief" }) {
   if (typeof message !== 'string' || !message.trim()) {
     const error = new Error('message_required');
     error.code = 'message_required';
@@ -128,7 +149,7 @@ export async function chat({ message, symbol, assets = [], onStage = null }) {
   const target = market ? 'MARKET' : (named ?? symbol ?? assets?.[0]?.symbol ?? 'SOL');
 
   // Recorded replay for UI development while the router reservation is held. Real past data, never invented.
-  if (process.env.SI_REPLAY === '1') {
+  if (!owner && process.env.SI_REPLAY === '1') {
     const record = await lastCompletedRun();
     if (!record) {
       const error = new Error('no_recorded_run');
@@ -152,8 +173,10 @@ export async function chat({ message, symbol, assets = [], onStage = null }) {
     headlines: observation.news?.length ?? 0,
   });
 
-  const memory = await recentMemory(4).catch(() => []);
-  const prompt = buildChatPrompt(observation, message, memory, market);
+  const memory = owner ? history : await recentMemory(4).catch(() => []);
+  const prompt = buildChatPrompt(observation, message, memory, market) + '\nPresentation: ' + ({
+    Brief: 'One concise takeaway.', Analytical: 'Describe evidence and limitations.', Beginner: 'Explain terms in plain language.'
+  })[voice];
   const config = await loadAgentConfig();
   const idempotencyKey = deriveIdempotencyKey(observation.observationId, prompt, config.model);
   const startedAt = new Date().toISOString();
@@ -171,7 +194,7 @@ export async function chat({ message, symbol, assets = [], onStage = null }) {
         reasoningEffort: REASONING_EFFORT,
         onDelta: delta => {
           const text = extractor.push(delta);
-          if (!text) return;
+          if (!text || /\d/.test(text)) return;
           try { onStage?.({ stage: 'token', delta: text }); } catch { /* keep the run alive */ }
         },
       });
@@ -180,7 +203,7 @@ export async function chat({ message, symbol, assets = [], onStage = null }) {
       const completedAt = new Date().toISOString();
       const durationMs = Date.now() - Date.parse(startedAt);
       await appendRun({
-        runId, kind: 'chat', status: 'completed', message, symbol: target,
+        owner, runId, kind: 'chat', status: 'completed', message, symbol: target,
         observationId: observation.observationId, observation, promptDigest: digest(prompt),
         idempotencyKey, startedAt, completedAt, durationMs,
         responseId: completion.id, route: completion.route, principal: completion.principal,
@@ -193,11 +216,20 @@ export async function chat({ message, symbol, assets = [], onStage = null }) {
       };
     } catch (error) {
       await appendRun({
-        runId, kind: 'chat', status: 'failed', message, symbol: target,
+        owner, runId, kind: 'chat', status: 'failed', message, symbol: target,
         observationId: observation.observationId, observation, startedAt, completedAt: new Date().toISOString(),
         idempotencyKey, error: error instanceof Error ? `${error.code ?? 'error'}: ${error.message}`.slice(0, 400) : String(error),
       }).catch(() => {});
-      throw error;
+      // A disconnected model cannot validate a narrative. Show only host-resolved facts.
+      const refs=(market ? MARKET_REFS : ALLOWED_REFS).filter(r=>resolveMetric(observation,r)).slice(0,6);
+      if(!refs.length) throw error;
+      const document=compileInvestigation({
+        schema:SCHEMA,symbol:observation.symbol,blocks:[
+          {id:'notice',type:'text',content:marketReading(observation, message)},
+          ...refs.map((source_ref,i)=>({id:'m'+i,type:'metric',source_ref}))
+        ]
+      },observation);
+      return {symbol:target,runId,document,observation,model:'CoinGecko · evidence only',fallback:true};
     }
   });
 }

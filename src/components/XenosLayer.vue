@@ -1,168 +1,340 @@
 <template>
-  <div class="xenos-layer" aria-hidden="true">
-    <svg v-if="tether" class="tether" :viewBox="`0 0 ${viewport.w} ${viewport.h}`" preserveAspectRatio="none">
-      <line :x1="position.x" :y1="position.y" :x2="tether.x" :y2="tether.y" />
+  <div class="xenos-layer">
+    <XenosSpeech
+      :position="position"
+      :docked="docked"
+      :flying="flying"
+      :viewport="viewport"
+      @speaking="speaking = $event"
+    />
+    <svg
+      v-if="tether"
+      aria-hidden="true"
+      class="tether"
+      :viewBox="`0 0 ${viewport.w} ${viewport.h}`"
+      preserveAspectRatio="none"
+    >
+      <path
+        :d="`M ${position.x} ${position.y} Q ${position.x + 9} ${(position.y + tether.y) / 2} ${tether.x} ${tether.y}`"
+      />
       <circle :cx="tether.x" :cy="tether.y" r="3" />
+      <circle
+        v-if="gesture === 'examining' || tether.peak"
+        :key="tether.peak ? 'peak' : tether.x"
+        class="touch-ring"
+        :cx="tether.x"
+        :cy="tether.y"
+        r="7"
+      />
     </svg>
 
-    <span
-      v-if="pulse"
-      class="pulse"
-      :style="{ transform: `translate3d(${pulse.x}px, ${pulse.y}px, 0)` }"
-    ></span>
-
-    <AgentIdentity
-      class="rover"
-      :class="{ docked, traveling: !docked, patrolling: patrol }"
-      :presence="presence"
-      :style="{ transform: `translate3d(${position.x}px, ${position.y}px, 0)` }"
-    />
+    <Teleport defer to=".xenos-socket" :disabled="!docked">
+      <AgentIdentity
+        class="rover"
+        :class="{ docked, traveling: !docked, speaking }"
+        :aria-hidden="!docked"
+        :data-action="gesture"
+        :presence="presence"
+        :name="prefs.name"
+        :color="prefs.color"
+        :style="
+          docked
+            ? null
+            : {
+                translate: `calc(${position.x}px - 50%) calc(${position.y}px - 50%)`,
+                '--tilt': (tether?.tilt ?? 0) + 'deg',
+              }
+        "
+      />
+    </Teleport>
   </div>
 </template>
 
 <script setup>
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import AgentIdentity from './AgentIdentity.vue';
+import XenosSpeech from './XenosSpeech.vue';
 import { derivePresence } from '../agent-presence.js';
-import { resolveAnchor, rover, setPointAnchor, layoutTick } from '../rover.js';
+import { resolveAnchor, rover, layoutTick, flowPoint, flowSpeech } from '../rover.js';
+import { prefs, pane } from '../presence.js';
+import { sending } from '../conversation.js';
 import { state } from '../state.js';
-import { messages } from '../conversation.js';
 
-const props = defineProps({ events: { type: Array, default: () => [] } });
+const motion = matchMedia('(prefers-reduced-motion: reduce)');
 const position = ref({ x: 0, y: 0 });
-const target = ref(null);
-const pulse = ref(null);
-const viewport = ref({ w: 1024, h: 768 });
-const patrolIndex = ref(0);
+const viewport = ref({ w: innerWidth, h: innerHeight });
 const docked = computed(() => rover.value.mode === 'docked');
-const patrol = computed(() => rover.value.mode === 'patrol');
-const tether = computed(() => {
-  if (docked.value || !target.value || target.value.patrol) return null;
-  return { x: target.value.x, y: target.value.y };
+const gesture = ref('resting');
+const flying = ref(false);
+const speaking = ref(false);
+const noticed = ref(null);
+const tether = computed(() => (docked.value || flying.value ? null : (flowPoint.value ?? noticed.value)));
+const presence = computed(() => {
+  const base = derivePresence(state.value, false, null);
+  return {
+    ...base,
+    label:
+      {
+        examining: 'Inspecting ' + (flowPoint.value?.symbol ?? 'a sample'),
+        following: 'Following replay',
+        paused: 'Replay paused',
+        thinking: 'Checking evidence',
+        noticing: 'Looking at ' + noticed.value?.symbol,
+        listening: 'Listening',
+      }[gesture.value] ?? base.label,
+  };
 });
 
-const presence = computed(() => derivePresence(state.value, false, null));
-
-function desiredTarget() {
-  const snapshot = state.value;
-  if (snapshot.phase === 'investigating' && snapshot.focus) return { name: `asset:${snapshot.focus}`, label: snapshot.focus, attach: true };
-  if (snapshot.phase === 'finding' && snapshot.widgets.includes('asset_evidence')) return { name: 'panel:asset_evidence', label: snapshot.finding?.symbol ?? snapshot.focus, attach: true };
-  if (snapshot.phase === 'observing' && !messages.value.length) {
-    const candidates = [...props.events]
-      .filter(event => event?.symbol)
-      .sort((a, b) => (b.quality ?? 0) - (a.quality ?? 0))
-      .slice(0, 4);
-    if (candidates.length) {
-      const event = candidates[patrolIndex.value % candidates.length];
-      return { name: `asset:${event.symbol}`, label: event.symbol, attach: false, patrol: true };
-    }
-  }
-  return { name: 'dock', label: '', attach: false };
+let raf = 0,
+  flight = null;
+const dock = () => resolveAnchor('dock');
+function rest() {
+  cancelAnimationFrame(raf);
+  flight = null;
+  flying.value = false;
+  if (!docked.value) rover.value = { mode: 'docked', target: null, label: '' };
 }
-
-let frame = 0;
-function measure() {
-  viewport.value = { w: window.innerWidth, h: window.innerHeight };
-  const wanted = desiredTarget();
-  const anchor = resolveAnchor(wanted.name);
-  target.value = anchor ? { ...anchor, name: wanted.name, label: wanted.label, attach: wanted.attach } : null;
-
-  if (!anchor) {
-    rover.value = { mode: 'docked', target: null, label: '' };
+// The same character leaves its socket, arcs to the evidence and returns.
+// A moving destination stays attached to the same flight, even during replay.
+function tick(now) {
+  if (!flight) return;
+  const { start, origin, destination, duration, home, arc } = flight;
+  const t = Math.min(1, Math.max(0, (now - start) / duration));
+  const k = t * t * (3 - 2 * t);
+  position.value = {
+    x: origin.x + (destination.x - origin.x) * k,
+    y: origin.y + (destination.y - origin.y) * k - 4 * arc * k * (1 - k),
+  };
+  if (t < 1) {
+    raf = requestAnimationFrame(tick);
     return;
   }
-  const entity = wanted.name.startsWith('panel:') && anchor.rect
-    ? { x: anchor.rect.left + 23, y: anchor.rect.top - 20 }
-    : wanted.name.startsWith('asset:')
-      ? { x: anchor.x, y: anchor.y - 34 }
-      : { x: anchor.x, y: anchor.y };
-  const tetherPoint = wanted.name.startsWith('panel:') && anchor.rect
-    ? { x: anchor.rect.left + 23, y: anchor.rect.top }
-    : { x: anchor.x, y: anchor.y };
-  target.value = { ...anchor, x: tetherPoint.x, y: tetherPoint.y, name: wanted.name, label: wanted.label, attach: wanted.attach, patrol: Boolean(wanted.patrol) };
-  position.value = entity;
-  const isDock = wanted.name === 'dock';
-  rover.value = {
-    mode: isDock ? 'docked' : wanted.patrol ? 'patrol' : 'attached',
-    target: wanted.name,
-    label: wanted.label || '',
+  if (home) {
+    rest();
+    return;
+  }
+  flight = null;
+  flying.value = false;
+}
+function travel(to, home, symbol, continuous) {
+  if (flight && flight.home === home && flight.symbol === symbol) {
+    flight.destination = to;
+    return;
+  }
+  const origin = docked.value ? dock() : position.value;
+  if (!origin) return;
+  const distance = Math.hypot(to.x - origin.x, to.y - origin.y);
+  cancelAnimationFrame(raf);
+  if (!home && (docked.value || rover.value.label !== symbol)) {
+    rover.value = { mode: 'attached', target: 'cursor', label: symbol };
+  }
+  if (!home && (continuous || distance < 4) && !docked.value) {
+    flight = null;
+    flying.value = false;
+    position.value = to;
+    return;
+  }
+  position.value = { x: origin.x, y: origin.y };
+  flight = {
+    start: performance.now(),
+    origin,
+    destination: to,
+    home,
+    symbol,
+    duration: Math.min(home ? 350 : 480, 190 + distance * 0.5),
+    arc: Math.min(54, distance * 0.12, Math.max(0, Math.min(origin.y, to.y) - 30)),
   };
+  flying.value = true;
+  raf = requestAnimationFrame(tick);
 }
-
-function schedule(animate = true) {
-  cancelAnimationFrame(frame);
-  frame = requestAnimationFrame(() => {
-    measure();
-    if (animate) {
-      const anchor = resolveAnchor(desiredTarget().name);
-      if (anchor) {
-        pulse.value = { x: anchor.x - 18, y: anchor.y - 18 };
-        setTimeout(() => { pulse.value = null; }, 700);
-      }
+function follow() {
+  const expanded = !!document.querySelector('.tactical-island.is-expanded');
+  if (motion.matches || pane.value || !prefs.value.investigate || document.hidden) {
+    gesture.value = 'resting';
+    rest();
+    return;
+  }
+  const subject = state.value.phase === 'investigating' && state.value.focus;
+  const anchor = subject && resolveAnchor('asset:' + subject);
+  // A fresh alert can draw the character's attention without changing the user's focus.
+  const symbol = speaking.value && prefs.value.monitor && flowSpeech.value?.attention;
+  const signal = symbol && !anchor && !flowPoint.value && resolveAnchor('asset:' + symbol);
+  noticed.value = signal ? { ...signal, dy: -34, action: 'noticing', symbol } : null;
+  const p =
+    flowPoint.value ??
+    (anchor ? { ...anchor, dy: -34, action: 'examining', symbol: subject } : noticed.value);
+  const previous = gesture.value;
+  if (!p || expanded || sending.value) {
+    gesture.value = sending.value ? 'thinking' : expanded ? 'listening' : 'resting';
+    if (!docked.value) {
+      const anchor = dock();
+      if (anchor) travel(anchor, true, '', false);
+      else rest();
     }
-  });
+    return;
+  }
+  gesture.value = p.action;
+  const nearby = Math.hypot(position.value.x - p.x, position.value.y - p.y - p.dy) < 85;
+  const continuous =
+    !docked.value &&
+    previous === p.action &&
+    (p.action === 'following' || (nearby && ['paused', 'attending'].includes(p.action))) &&
+    rover.value.label === p.symbol;
+  travel({ x: Math.max(21, p.x), y: p.y + p.dy }, false, p.symbol, continuous);
 }
-
-function onResize() { schedule(false); }
-
-let dockTimer = null;
-function watchDock() {
-  if (resolveAnchor('dock')) return;
-  measure();
-  dockTimer = setTimeout(watchDock, 150);
+function resize() {
+  viewport.value = { w: innerWidth, h: innerHeight };
+  follow();
 }
-
-let patrolTimer = null;
-function schedulePatrol() {
-  clearInterval(patrolTimer);
-  patrolTimer = setInterval(() => {
-    if (state.value.phase !== 'observing' || messages.value.length) return;
-    if (!props.events.length) return;
-    patrolIndex.value += 1;
-    nextTick(() => schedule(false));
-  }, 9_000);
-}
-
 watch(
-  [() => state.value.phase, () => state.value.focus, () => state.value.widgets.join('|'), () => state.value.finding?.id],
-  () => { nextTick(() => schedule(true)); },
+  [flowPoint, layoutTick, speaking, pane, sending, () => prefs.value.investigate, () => state.value.phase],
+  follow,
+  { flush: 'post' },
 );
-
-watch(() => messages.value.length, () => { nextTick(() => schedule(false)); });
-watch(() => props.events.map(event => event.id).join('|'), () => { nextTick(() => schedule(false)); });
-watch(layoutTick, () => { nextTick(() => schedule(false)); });
-watch(() => state.value.status, () => { nextTick(() => schedule(false)); });
-
 onMounted(() => {
-  measure();
-  window.addEventListener('resize', onResize);
-  window.addEventListener('scroll', onResize, true);
-  // The island declares its socket; wait one frame so layout is settled.
-  requestAnimationFrame(() => schedule(false));
-  watchDock();
-  schedulePatrol();
+  follow();
+  motion.addEventListener('change', follow);
+  document.addEventListener('visibilitychange', follow);
+  window.addEventListener('resize', resize);
 });
-
 onUnmounted(() => {
-  cancelAnimationFrame(frame);
-  clearTimeout(dockTimer);
-  clearInterval(patrolTimer);
-  window.removeEventListener('resize', onResize);
-  window.removeEventListener('scroll', onResize, true);
+  rest();
+  motion.removeEventListener('change', follow);
+  document.removeEventListener('visibilitychange', follow);
+  window.removeEventListener('resize', resize);
 });
-
-defineExpose({ setPointAnchor });
 </script>
 
 <style scoped>
-.xenos-layer{position:fixed;inset:0;z-index:60;pointer-events:none}
-.tether{position:fixed;inset:0;width:100%;height:100%;overflow:visible}
-.tether line{stroke:var(--line-hot);stroke-width:1;stroke-dasharray:2 5}
-.tether circle{fill:var(--signal)}
-.pulse{position:absolute;top:0;left:0;width:36px;height:36px;border:1px solid var(--signal);border-radius:50%;animation:pulse-ring .7s ease-out forwards}
-@keyframes pulse-ring{from{opacity:.9;scale:.6}to{opacity:0;scale:1.6}}
-.rover{position:absolute;top:0;left:0;margin:-23px 0 0 -23px;transition:transform var(--motion-deliberate) var(--ease-enter);will-change:transform}
-.rover.traveling{filter:drop-shadow(0 0 6px rgba(183,255,95,.35))}
-.rover.patrolling{transition-duration:4.5s;opacity:.88}
-@media(prefers-reduced-motion:reduce){.rover{transition:none}.pulse{animation:none}}
+.xenos-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  pointer-events: none;
+}
+.tether {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.tether path {
+  stroke: var(--signal);
+  stroke-opacity: 0.7;
+  stroke-width: 1;
+  fill: none;
+  stroke-dasharray: 2 4;
+}
+.tether circle {
+  fill: var(--signal);
+}
+.tether .touch-ring {
+  fill: none;
+  stroke: var(--signal);
+  stroke-width: 1px;
+  transform-origin: center;
+  transform-box: fill-box;
+  animation: reach 0.84s ease-out forwards;
+}
+@keyframes reach {
+  from {
+    scale: 0.5;
+    opacity: 1;
+  }
+  to {
+    scale: 2.6;
+    opacity: 0;
+  }
+}
+.rover.docked {
+  display: block;
+  pointer-events: none;
+  width: 48px;
+  height: 48px;
+}
+.rover.traveling {
+  position: absolute;
+  top: 0;
+  left: 0;
+  translate: -50% -50%;
+  width: 40px;
+  height: 40px;
+  filter: drop-shadow(0 6px 9px #07041080) drop-shadow(0 0 6px var(--signal-soft));
+  will-change: translate;
+  transition: rotate 0.22s ease-out;
+}
+.rover[data-action='examining'],
+.rover[data-action='noticing'] {
+  animation: curious 0.55s var(--ease-soft);
+}
+.rover[data-action='following'] {
+  rotate: calc(6deg + var(--tilt, 0deg));
+}
+.rover[data-action='paused'] {
+  rotate: -8deg;
+}
+.rover[data-action='listening'] {
+  animation: greet 0.56s var(--ease-soft);
+}
+.rover[data-action='thinking']::before {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  border-radius: 50%;
+  border: 1px solid transparent;
+  border-top-color: var(--signal);
+  border-right-color: var(--signal-soft);
+  animation: ponder 1.15s linear infinite;
+}
+.rover.docked {
+  position: relative;
+}
+.rover.speaking::after {
+  content: '';
+  position: absolute;
+  inset: 1px;
+  border-radius: 50%;
+  border: 1px solid var(--signal);
+  animation: voice-wave 0.85s ease-out 2 both;
+}
+@keyframes voice-wave {
+  from {
+    opacity: 0.68;
+    scale: 0.74;
+  }
+  to {
+    opacity: 0;
+    scale: 1.56;
+  }
+}
+@keyframes curious {
+  0% {
+    rotate: 0deg;
+  }
+  60% {
+    rotate: -16deg;
+    scale: 1.13;
+  }
+  100% {
+    rotate: 0deg;
+  }
+}
+@keyframes greet {
+  0% {
+    rotate: 12deg;
+  }
+  35% {
+    rotate: -9deg;
+    scale: 1.09;
+  }
+  100% {
+    rotate: 0deg;
+  }
+}
+@keyframes ponder {
+  to {
+    rotate: 360deg;
+  }
+}
 </style>

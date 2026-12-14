@@ -27,6 +27,7 @@ export default defineConfig(({ mode }) => {
 
   return {
     plugins: [vue(), coingeckoApi()],
+    server: { fs: { deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/.si/**'] } },
     resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   };
 });

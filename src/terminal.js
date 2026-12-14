@@ -1,0 +1,10 @@
+import '@fontsource/barlow-condensed/400.css';
+import '@fontsource/barlow-condensed/500.css';
+import '@fontsource/barlow-condensed/600.css';
+import App from './App.vue';
+import './style.css';
+import './presence.css';
+import './terminal.css';
+import './design/workspace.css';
+import './flow/flow.css';
+export default App;

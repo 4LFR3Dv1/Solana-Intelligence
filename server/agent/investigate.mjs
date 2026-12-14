@@ -1,4 +1,4 @@
-import { buildObservation, canonicalJson, digest } from './context.mjs';
+import { buildObservation, canonicalJson, digest, resolveMetric } from './context.mjs';
 import { compileInvestigation, SCHEMA } from './compile.mjs';
 import { deriveIdempotencyKey, completeAgent, loadAgentConfig } from '../agent.mjs';
 import { appendRun } from './journal.mjs';
@@ -36,7 +36,7 @@ export function buildPrompt(observation, trigger = null) {
     `Schema: {"schema":"${SCHEMA}","symbol":"<symbol>","hypothesis":"<one paragraph, no digits>","blocks":[block...],"commands":[command...]}`,
     'Block types:',
     '  {"id":"b1","type":"text","content":"<hypothesis or conclusion, never numbers>"}',
-    `  {"id":"b2","type":"metric","source_ref":"<one of: ${ALLOWED_REFS.join(', ')}>"}`,
+    `  {"id":"b2","type":"metric","source_ref":"<one of: ${ALLOWED_REFS.filter(r=>resolveMetric(observation,r)).join(', ')}>"}`,
     '  {"id":"b3","type":"chart","variant":"bar","source_ref":"obs:series"}',
     'Commands (max 2): {"type":"focus_asset","symbol":"<same symbol>"} | {"type":"open_widget","widget":"asset_evidence"} | {"type":"filter_market","filter":"all"|"surge"}',
     '',
@@ -74,6 +74,7 @@ export function buildPrompt(observation, trigger = null) {
 export async function investigate(symbol, {
   trigger = null,
   autonomous = false,
+  owner = null,
   reasoningEffort = 'medium',
   maxOutputTokens = DEFAULT_MAX_OUTPUT_TOKENS,
   timeoutMs = 120_000,
@@ -93,7 +94,7 @@ export async function investigate(symbol, {
   const runId = `run_${digest({ observationId: observation.observationId, promptDigest, startedAt }).slice(0, 16)}`;
 
   const base = {
-    runId,
+    owner, runId,
     kind: autonomous ? 'auto' : 'investigation',
     autonomous,
     event: trigger ?? null,

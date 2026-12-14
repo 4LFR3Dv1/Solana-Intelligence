@@ -1,0 +1,316 @@
+/* Shared interaction surfaces. Preserve native focus, input semantics and touch scrolling. */
+:root {
+  --control-accent: #c3adff;
+  --scroll-thumb: #827994a8;
+  --scroll-hot: #bfa9eb;
+}
+:root:has(.si-confirm[open]) {
+  overflow: hidden;
+}
+:where(html, body, body *)::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+:where(html, body, body *)::-webkit-scrollbar-track,
+:where(html, body, body *)::-webkit-scrollbar-corner {
+  background: transparent;
+}
+:where(html, body, body *)::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: 20px;
+  background: var(--scroll-thumb);
+  background-clip: padding-box;
+}
+:where(html, body, body *)::-webkit-scrollbar-thumb:hover {
+  border-width: 2px;
+  background: var(--scroll-hot);
+  background-clip: padding-box;
+}
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-color: var(--scroll-thumb) transparent;
+    scrollbar-width: thin;
+  }
+}
+.si-root .si-ui button.si-choice,
+.landing button.si-choice,
+.si-root button.si-choice {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 7px;
+  min-width: 0;
+  max-width: 100%;
+  font-family: var(--sans);
+  cursor: pointer;
+  text-align: left;
+  white-space: nowrap;
+  border: 1px solid #ffffff23;
+  border-radius: 11px;
+  background: #ffffff09;
+  color: var(--paper);
+  padding: 7px 10px;
+  transition:
+    background var(--quick),
+    border-color var(--quick);
+}
+.si-root .si-ui label:not(.si-check) .si-choice {
+  width: 100%;
+  min-height: 42px;
+}
+.si-choice span,
+.si-choice-list span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#app button.si-choice[role='combobox'] {
+  color: var(--paper);
+  background-color: #262332;
+}
+.si-choice svg,
+.si-disclosure svg {
+  flex: none;
+  transition: transform var(--quick) var(--ease-soft);
+}
+.si-choice[aria-expanded='true'] svg,
+.si-disclosure.expanded > button svg {
+  transform: rotate(180deg);
+}
+body #app button.si-choice:is(:hover, [aria-expanded='true']):not(:disabled) {
+  border-color: var(--signal, var(--control-accent));
+  background: #bba1ff18;
+}
+body #app button.si-choice:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.si-choice-list {
+  position: fixed;
+  z-index: 12000;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 6px;
+  background: linear-gradient(155deg, #282439, #191722 65%);
+  border: 1px solid #ffffff28;
+  color: var(--paper);
+  border-radius: 16px;
+  box-shadow:
+    0 18px 55px #05041080,
+    0 2px 8px #04041133;
+  font: 550 14px/1.35 var(--sans);
+  animation: control-in 0.16s var(--ease-soft);
+}
+.si-choice-list [role='option'] {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 41px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  cursor: pointer;
+}
+.si-choice-list [role='option'][aria-selected='true'] {
+  color: var(--choice-color);
+}
+.si-choice-list .highlight {
+  background: color-mix(in srgb, var(--choice-color) 14%, transparent);
+}
+.si-choice-list svg {
+  flex: none;
+}
+.si-confirm {
+  background: #1b1926;
+  color: var(--paper);
+  border: 1px solid #ffffff25;
+  box-shadow: 0 24px 110px #020109a8;
+  padding: 0;
+  border-radius: 25px;
+  width: min(430px, calc(100vw - 28px));
+  margin: auto;
+  font: 500 15px/1.5 var(--sans);
+}
+.si-confirm[open],
+.si-disclosed {
+  animation: control-in 0.21s var(--ease-soft);
+}
+.si-confirm::backdrop {
+  background: #060511ae;
+  backdrop-filter: blur(6px);
+}
+.si-confirm section {
+  padding: 26px;
+  background: radial-gradient(ellipse at 0 0, #a78aff23, transparent 65%);
+}
+.si-confirm h2 {
+  font: 700 25px var(--sans);
+  letter-spacing: -0.04em;
+  margin: 14px 0 8px;
+}
+.si-confirm p {
+  color: #cbc6db;
+  margin: 0 0 22px;
+}
+.si-confirm footer {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 9px;
+}
+.si-confirm button {
+  border: 1px solid #ffffff28;
+  background: #ffffff08;
+  border-radius: 14px;
+  color: inherit;
+  padding: 11px 16px;
+  font: 650 14px var(--sans);
+  cursor: pointer;
+}
+.si-confirm .approve {
+  background: var(--control-accent);
+  color: #191428;
+}
+.si-confirm button:hover {
+  filter: brightness(1.12);
+}
+.si-ui .si-disclosure > button,
+.landing .si-disclosure > button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  gap: 10px;
+  text-align: left;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  white-space: normal;
+}
+.si-ui .si-disclosure > button {
+  padding: 10px 0;
+  color: var(--signal, var(--control-accent));
+}
+.si-disclosed {
+  overflow-wrap: anywhere;
+}
+.si-root .si-ui input[type='checkbox'] {
+  appearance: none;
+  display: inline-grid;
+  place-content: center;
+  flex: none;
+  cursor: pointer;
+  width: 19px;
+  height: 19px;
+  min-height: 0;
+  padding: 0;
+  border-radius: 6px;
+  border: 1px solid #ada6c4;
+  background: #161421;
+  transition: background 0.16s;
+}
+.si-root .si-ui input[type='checkbox']:checked {
+  background: var(--signal, var(--control-accent));
+  border-color: transparent;
+}
+.si-root .si-ui input[type='checkbox']:checked:before {
+  content: '';
+  width: 10px;
+  height: 6px;
+  border: solid #141120;
+  border-width: 0 0 2px 2px;
+  transform: translateY(-1px) rotate(-45deg);
+}
+input[type='number'] {
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+input::-webkit-inner-spin-button,
+input::-webkit-outer-spin-button {
+  appearance: none;
+  margin: 0;
+}
+body input[type='range'] {
+  appearance: none;
+  cursor: pointer;
+}
+input[type='range']::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 8px;
+  background: linear-gradient(90deg, #8275ac, var(--signal, var(--control-accent)));
+}
+input[type='range']::-webkit-slider-thumb {
+  appearance: none;
+  border-radius: 50%;
+  width: 16px;
+  height: 16px;
+  border: 2px solid white;
+  background: var(--signal, var(--control-accent));
+  margin-top: -6px;
+  box-shadow: 0 0 10px #bc9aff6b;
+}
+input[type='range']::-moz-range-track {
+  height: 4px;
+  background: #8372af;
+  border-radius: 8px;
+}
+input[type='range']::-moz-range-thumb {
+  background: var(--signal, var(--control-accent));
+  border: 2px solid white;
+  border-radius: 50%;
+}
+@keyframes control-in {
+  from {
+    opacity: 0;
+    transform: translateY(5px) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (forced-colors: active) {
+  .si-root .si-ui input[type='checkbox'],
+  body input[type='range'] {
+    appearance: auto;
+  }
+}
+@media (pointer: coarse) {
+  .si-choice-list [role='option'] {
+    min-height: 45px;
+  }
+}
+@media (max-width: 600px) {
+  body #app .market-flow button.si-choice,
+  body #app .toolbar button.si-choice {
+    padding-inline: 6px;
+    gap: 3px;
+    font-size: 11px;
+  }
+}
+
+.si-hint {
+  position: fixed;
+  z-index: 14000;
+  pointer-events: none;
+  width: max-content;
+  max-width: min(310px, calc(100vw - 16px));
+  overflow-wrap: anywhere;
+  padding: 8px 12px;
+  border-radius: 11px;
+  font: 600 12px/1.45 var(--sans);
+  color: #f3efff;
+  background: #2b263c;
+  border: 1px solid #c7aeff42;
+  box-shadow: 0 6px 22px #07051055;
+  animation: control-in 0.15s var(--ease-soft);
+}
+.si-hint.problem {
+  background: #341e2d;
+  border-color: #ff92aa69;
+  color: #ffdeeb;
+}
+#app input:user-invalid {
+  border-color: #ff92aa;
+}

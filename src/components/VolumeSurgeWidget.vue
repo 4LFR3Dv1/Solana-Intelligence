@@ -1,5 +1,5 @@
 <template>
-  <WidgetBase title="MARKET PULSE" widget-id="volume_surge" :initial-x="20" :initial-y="300" @close="$emit('close')">
+  <WidgetBase title="MARKET PULSE" widget-id="volume_surge" :initial-x="14" :initial-y="6" @close="$emit('close')">
     <div class="pulse">
       <div class="pulse-row">
         <span>Breadth</span>

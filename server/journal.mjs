@@ -1,8 +1,8 @@
 import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 
-export async function runsFor(symbol) {
-  const dir = join(process.cwd(), '.si', 'runs');
+export async function runsFor(symbol, owner) {
+  const dir = process.env.SI_RUNS_PATH || join(process.cwd(), '.si', 'runs');
   try {
     const files = (await readdir(dir)).filter(name => name.endsWith('.jsonl')).sort().slice(-4);
     const runs = [];
@@ -11,6 +11,7 @@ export async function runsFor(symbol) {
       for (const line of lines) {
         try {
           const record = JSON.parse(line);
+          if (!owner || record.owner !== owner) continue;
           if ((record.symbol || '').toUpperCase() !== symbol.toUpperCase()) continue;
           runs.push({
             runId: record.runId,

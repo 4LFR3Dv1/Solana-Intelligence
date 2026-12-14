@@ -48,6 +48,12 @@ test('compiles a grounded investigation and resolves values from the host', () =
   assert.equal(compiled.blocks[2].points.length, 2);
 });
 
+test('rejects ungrounded numeric text and cross-scope metric references',()=>{
+  assert.throws(()=>compileInvestigation(doc({hypothesis:'A 1000% gain'}),observation),/numeric_narrative/);
+  assert.throws(()=>compileInvestigation(doc({blocks:[{type:'text',content:'Now $42'}]}),observation),/numeric_narrative/);
+  assert.throws(()=>compileInvestigation(doc({blocks:[{type:'metric',source_ref:'obs:global.marketCap'}]}),observation),/source_ref_unknown/);
+});
+
 test('unknown source_ref fails the investigation instead of inventing a number', () => {
   const bad = doc({ blocks: [{ id: 'b1', type: 'metric', source_ref: 'obs:market.invented' }] });
   assert.throws(() => compileInvestigation(bad, observation), (error) => error instanceof CompileError && error.code === 'source_ref_unknown');

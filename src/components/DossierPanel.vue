@@ -13,7 +13,7 @@
       <button v-for="tab in tabs" :key="tab.id" :class="{ active: active === tab.id }" @click="active = tab.id">{{ tab.label }}</button>
     </nav>
 
-    <div class="body">
+    <div class="body" tabindex="0" role="region" :aria-label="symbol+' details'">
       <p v-if="error" class="empty">{{ error }}</p>
       <p v-else-if="!detail" class="empty">Loading {{ symbol }}…</p>
 
@@ -21,10 +21,11 @@
         <div class="asset-head">
           <div class="price">{{ price(detail.asset.price) }}</div>
           <div class="delta" :class="dir(detail.asset.change24h)">{{ pct(detail.asset.change24h) }}</div>
-          <div class="rank">#{{ detail.asset.rank ?? '--' }}</div>
+          <div class="rank">24h</div>
         </div>
 
         <section v-if="active === 'market'" class="pane">
+          <TrendLine :series="detail.asset.sparkline" :label="symbol" large/>
           <div class="grid">
             <div><span>7d</span><b :class="dir(detail.asset.change7d)">{{ pct(detail.asset.change7d) }}</b></div>
             <div><span>30d</span><b :class="dir(detail.asset.change30d)">{{ pct(detail.asset.change30d) }}</b></div>
@@ -41,8 +42,8 @@
           </div>
 
           <div class="bars">
-            <div class="bar-row">
-              <span>7d range</span>
+            <div v-if="range.low !== null" class="bar-row">
+              <span>{{ detail.ohlc.length ? '7d range' : '7d samples' }}</span>
               <div class="bar"><i :style="{ left: rangePosition + '%' }"></i></div>
               <small>{{ price(range.low) }}–{{ price(range.high) }}</small>
             </div>
@@ -93,7 +94,7 @@
             </div>
           </section>
 
-          <div class="ribbon">
+          <div v-if="range.low !== null" class="ribbon">
             <h3 class="pane-title">Position</h3>
             <div class="ribbon-track">
               <i class="marker" :style="{ left: rangePosition + '%' }"></i>
@@ -106,14 +107,14 @@
           </div>
 
           <section class="about-block">
-            <div class="about-text">
+            <div class="about-text" tabindex="0">
               <h3 class="pane-title">About</h3>
               <p class="about">{{ detail.about?.description || 'No description available.' }}</p>
               <div v-if="detail.about?.categories?.length" class="chips">
                 <span v-for="category in detail.about.categories" :key="category">{{ category }}</span>
               </div>
             </div>
-            <div class="about-side">
+            <div class="about-side" tabindex="0">
               <h3 class="pane-title">Know more</h3>
               <dl class="tech">
                 <div v-if="detail.asset.rank"><dt>Rank</dt><dd>#{{ detail.asset.rank }}</dd></div>
@@ -376,33 +377,13 @@
         <section v-else class="pane">
           <template v-if="finding?.document">
             <p class="hypothesis">{{ finding.document.hypothesis }}</p>
-            <div class="receipt">
-              <div><span>Duration</span><b>{{ durationLabel }}</b></div>
-              <div><span>Calls</span><b>{{ finding.trace?.length ?? 0 }}</b></div>
-              <div><span>Trace</span><b>{{ traceMs }} ms</b></div>
-              <div><span>Model</span><b>{{ shortModel(finding.model) }}</b></div>
-              <div><span>Tokens</span><b>{{ usageLabel }}</b></div>
-              <div><span>Observation</span><b>{{ finding.observationId ?? '--' }}</b></div>
-            </div>
-
-            <ul v-if="finding.trace?.length" class="trace">
-              <li v-for="(call, index) in finding.trace.slice(0, 12)" :key="index">
-                <span class="n">{{ index + 1 }}</span>
-                <span class="cache" :class="call.cache">{{ call.cache }}</span>
-                <span class="ep" :title="endpointLabel(call)">{{ call.endpoint }}</span>
-                <span class="ms">{{ call.ms }} ms</span>
-                <span class="status">{{ call.status ?? '--' }}</span>
-              </li>
-            </ul>
-            <p v-if="(finding.trace?.length ?? 0) > 12" class="trace-more">+{{ finding.trace.length - 12 }} more calls</p>
-
             <dl>
               <div v-for="block in finding.document.blocks.filter(b => b.type === 'metric')" :key="block.id">
                 <dt>{{ block.label }}<small v-if="block.source" class="metric-source">{{ block.source }}</small></dt>
                 <dd>{{ metric(block) }}</dd>
               </div>
             </dl>
-            <p class="sources">{{ finding.source }} · {{ finding.runId }}</p>
+            <p class="sources">Data provided by CoinGecko</p>
 
             <template v-if="finding.news?.length">
               <h3 class="pane-title">Context</h3>
@@ -418,23 +399,19 @@
 
           <div v-else class="empty-block">
             <p class="empty-title">No live finding in this session</p>
-            <p class="empty">Ask Xenos in the island about {{ symbol }}. Completed runs stay in the journal.</p>
+            <p class="empty">{{prefs.investigate ? 'Ask '+prefs.name+' about '+symbol+' in the chat below Market Flow.' : 'Investigations are paused in Customize.'}} Completed runs stay in the journal.</p>
           </div>
           <template v-if="runs.length">
             <h3 class="pane-title">Journal</h3>
             <ul class="runs">
-              <li v-for="run in runs" :key="run.runId">
+              <li v-for="run in runs" :key="run.startedAt">
                 <div class="run-line">
                   <span class="run-kind">{{ run.kind }}</span>
                   <span class="run-status" :class="run.status">{{ run.status }}</span>
                   <span class="run-time">{{ runTime(run.startedAt) }}</span>
                 </div>
                 <p v-if="run.hypothesis" class="run-hypothesis">{{ run.hypothesis }}</p>
-                <div v-else-if="run.error" class="run-error">{{ run.error }}</div>
-                <div class="run-meta">
-                  <span>{{ run.runId }}</span>
-                  <span v-if="run.usage">{{ run.usage.input_tokens }} in / {{ run.usage.output_tokens }} out</span>
-                </div>
+
               </li>
             </ul>
           </template>
@@ -455,6 +432,8 @@
 </template>
 
 <script setup>
+import TrendLine from './TrendLine.vue';
+import {prefs} from '../presence.js';
 import { computed, reactive, ref, watch } from 'vue';
 import { icons } from '../icons.js';
 import { fetchAssetDetail, fetchRuns, fetchAbout } from '../data/market.js';
@@ -674,7 +653,11 @@ const drawdownPath = computed(() => {
 
 const range = computed(() => {
   const rows = detail.value?.ohlc ?? [];
-  if (!rows.length) return { low: null, high: null };
+  if (!rows.length) {
+    const samples = (detail.value?.asset?.sparkline ?? []).filter(Number.isFinite);
+    if (!samples.length) return { low: null, high: null };
+    return { low: Math.min(...samples), high: Math.max(...samples) };
+  }
   return {
     low: Math.min(...rows.map(r => r[3])),
     high: Math.max(...rows.map(r => r[2])),

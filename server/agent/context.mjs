@@ -61,12 +61,12 @@ export async function buildObservation(symbol) {
     const series = (detail?.volumeSeries ?? []).slice(-14).map(([t, usd]) => ({ t, usd: Math.round(usd) }));
 
     const observation = {
-      symbol,
+      symbol, coin: asset.id,
       fetchedAt: snap.fetchedAt,
       market: {
         price: asset.price,
         change24h: round(asset.change24h),
-        rvol: round(asset.rvol, 3),
+        rvol: round(asset.rvol ?? detail?.rvol, 3),
         score: asset.score,
         signal: asset.signal,
         volumeLast24h: asset.volumeLast24h ?? detail?.volumeLast24h ?? null,
@@ -165,6 +165,8 @@ export async function buildMarketObservation() {
 }
 
 export function resolveMetric(observation, ref) {
+  if (typeof ref !== 'string' || !Object.hasOwn(METRIC_REFS,ref)) return;
+  if (!ref.startsWith(observation.symbol==='MARKET'?'obs:global.':'obs:market.')) return;
   const spec = METRIC_REFS[ref];
   if (!spec) return undefined;
   const value = spec.path(observation.market);

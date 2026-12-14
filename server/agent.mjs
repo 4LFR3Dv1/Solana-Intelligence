@@ -6,6 +6,28 @@ const AGENT_CONFIG = join(process.cwd(), '.si', 'agent.json');
 
 let cachedConfig;
 
+export async function verifiedBridge(config, env = process.env, request = fetch) {
+  const endpoint = env.SI_AGENT_BRIDGE_URL || (!env.RAILWAY_ENVIRONMENT_ID && config.bridge_url);
+  if (!endpoint) throw new Error('Analyst bridge unavailable');
+  const url = new URL(endpoint);
+  const local = !env.RAILWAY_ENVIRONMENT_ID && ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname);
+  const internal = url.hostname.endsWith('.railway.internal');
+  if (url.username || url.password || url.search || url.hash || url.pathname !== '/' ||
+      !(url.protocol === 'https:' || (url.protocol === 'http:' && (local || internal)))) {
+    throw new Error('Invalid analyst bridge origin');
+  }
+  const response = await request(url.origin + '/healthz', {
+    signal: AbortSignal.timeout(5000), redirect: 'error', cache: 'no-store',
+  });
+  const health = response.ok && await response.json();
+  if (health?.status !== 'alive' || health.mode !== 'interactive' ||
+      health.principal !== config.principal || health.route !== config.route ||
+      !Array.isArray(health.models) || !health.models.includes(config.model)) {
+    throw new Error('Analyst bridge identity mismatch');
+  }
+  return { ...config, bridge_url: url.origin };
+}
+
 export async function loadAgentConfig() {
   if (!cachedConfig) {
     cachedConfig = JSON.parse(await readFile(AGENT_CONFIG, 'utf8'));
@@ -123,6 +145,7 @@ async function post(prompt, config, { callId, maxOutputTokens, timeoutMs, recove
   try {
     const response = await fetch(`${config.bridge_url}/v1/responses`, {
       method: 'POST',
+      redirect: 'error',
       headers,
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(timeoutMs),
@@ -147,10 +170,11 @@ export async function completeAgent(prompt, { maxOutputTokens = 1024, idempotenc
   if (typeof prompt !== 'string' || prompt.trim() === '') {
     throw new Error('prompt is required');
   }
-  const config = await loadAgentConfig();
-  if (!process.env[config.bridge_token_env]) {
-    throw new Error(`${config.bridge_token_env} is not configured`);
+  const identity = await loadAgentConfig();
+  if (!process.env[identity.bridge_token_env]) {
+    throw new Error('Analyst bridge credential missing');
   }
+  const config = await verifiedBridge(identity);
   const callId = idempotencyKey || deriveIdempotencyKey('adhoc', prompt, config.model);
   const options = { callId, maxOutputTokens, timeoutMs, reasoningEffort, onDelta };
 

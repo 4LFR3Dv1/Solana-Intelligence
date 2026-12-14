@@ -8,16 +8,33 @@
     "start": "node --env-file=.env.local server/index.mjs",
     "agent:smoke": "node --env-file=.env.local scripts/si-agent-smoke.mjs",
     "test": "node --test",
+    "check:sdk": "tsc --strict --skipLibCheck --noEmit --module NodeNext --target ES2023 sdk/index.ts",
+    "mcp": "node sdk/mcp.mjs",
+    "test:space": "npm run build && node scripts/space-check.mjs",
+    "demo": "npm run build && node scripts/walkthrough.mjs",
+    "test:economy": "node --test test/economy.test.js test/swaps.test.js && npm run build && node scripts/economy-check.mjs",
     "agent:investigate": "node --env-file=.env.local scripts/si-investigate.mjs"
   },
   "dependencies": {
+    "@fontsource-variable/manrope": "^5.3.2",
     "@fontsource/barlow-condensed": "^5.2.8",
     "@fontsource/ibm-plex-mono": "^5.2.7",
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@solana/kit": "^8.6.0",
+    "@wallet-standard/app": "^1.1.1",
+    "@x402/core": "^2.34.0",
+    "@x402/svm": "^2.34.0",
+    "bs58": "^6.0.0",
     "lucide-vue-next": "0.468.0",
-    "vue": "3.5.13"
+    "vue": "3.5.47",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@types/node": "^24.19.5",
     "@vitejs/plugin-vue": "5.2.1",
-    "vite": "6.0.5"
+    "axe-core": "^4.14.1",
+    "playwright": "1.66.0",
+    "typescript": "^5.9.3",
+    "vite": "6.4.6"
   }
 }

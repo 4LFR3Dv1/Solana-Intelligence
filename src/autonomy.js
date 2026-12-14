@@ -76,7 +76,7 @@ async function tick() {
   inFlight = true;
   try {
     const data = await fetchAutonomy().catch(() => null);
-    if (!data) return;
+    if (!data || !timer) return;
     autonomy.value = data;
     if (data.enabled === false) {
       stopAutonomy();
@@ -104,6 +104,7 @@ export function startAutonomy(intervalMs = 2500) {
 }
 
 export function stopAutonomy() {
+  autonomy.value={enabled:false,phase:'idle',mission:null,telegram:null,memory:[]};
   clearInterval(timer);
   timer = null;
 }

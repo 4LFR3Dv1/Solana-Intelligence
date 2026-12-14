@@ -1,7 +1,7 @@
 <template>
   <div ref="host" class="market-map" data-testid="market-map">
     <canvas
-      ref="canvasRef"
+      ref="canvasRef" role="img" aria-label="Assets by 24-hour momentum and volume. Use the Focus asset selector or Discover to select a token."
       @pointerdown="onDown"
       @pointermove="onMove"
       @pointerup="onUp"
@@ -11,33 +11,52 @@
       @dblclick="onDoubleClick"
     ></canvas>
 
-    <div class="caption cap-x">less momentum · 24h · more momentum</div>
-    <div class="caption cap-y">higher volume ↑</div>
-    <div class="zoom">{{ zoomLabel }}</div>
+    <div class="caption cap-x">← 24h momentum →</div>
+    <div class="caption cap-y">↑ Volume</div>
+    <div class="zoom" role="group" aria-label="Radar zoom">
+      <button aria-label="Zoom out" @click="zoom(0.8)"><Minus :size="14" /></button>
+      <button :aria-label="'Reset view '+zoomLabel" data-hint="Reset view" @click="reset">{{ zoomLabel }}</button>
+      <button aria-label="Zoom in" @click="zoom(1.25)"><Plus :size="14" /></button>
+    </div>
 
-    <div v-if="hovered" class="tooltip" :style="{ left: hovered.screenX + 'px', top: hovered.screenY + 'px' }">
+    <div
+      v-if="hovered"
+      class="tooltip"
+      :style="{
+        left: 'clamp(100px, ' + hovered.screenX + 'px, 100% - 100px)',
+        top: (hovered.screenY > 150 ? hovered.screenY - 136 : hovered.screenY + 30) + 'px',
+      }"
+    >
       <b>{{ hovered.symbol }}</b>
       <span>{{ hovered.name }}</span>
       <span>{{ price(hovered.price) }} · {{ pct(hovered.change24h) }}</span>
-      <span>score {{ hovered.score?.toFixed(1) ?? '--' }}<template v-if="Number.isFinite(hovered.rvol)"> · RVOL {{ hovered.rvol.toFixed(2) }}×</template></span>
+      <span
+        >score {{ hovered.score?.toFixed(1) ?? '--'
+        }}<template v-if="Number.isFinite(hovered.rvol)">
+          · RVOL {{ hovered.rvol.toFixed(2) }}×</template
+        ></span
+      >
       <em>{{ sectorOf(hovered) }}</em>
     </div>
 
-    <p v-if="!assets.length" class="empty">Waiting for the market…</p>
+    <p v-if="!assets.length" class="empty">No visible assets. Check your market selection.</p>
   </div>
 </template>
 
 <script setup>
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
-import { setPointAnchor } from '../rover.js';
-import { SECTOR_COLORS, sectorOf } from '../sectors.js';
+import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue';
+import { Minus, Plus } from 'lucide-vue-next';
+import { setPointAnchor, pointAnchors, bumpLayout } from '../rover.js';
+import { sectorOf } from '../sectors.js';
+import { icons } from '../icons.js';
+import { prefs } from '../presence.js';
 
 const props = defineProps({
   assets: { type: Array, default: () => [] },
   events: { type: Array, default: () => [] },
   focusedSymbol: { type: String, default: null },
 });
-const emit = defineEmits(['select', 'focus-vector']);
+const emit = defineEmits(['select']);
 
 const host = ref(null);
 const canvasRef = ref(null);
@@ -45,19 +64,8 @@ let ctx = null;
 let frame = 0;
 let width = 0;
 let height = 0;
-let started = 0;
-
-/** Stable per-symbol phase so breathing never syncs into a mechanical blink. */
-const hash = (text) => {
-  let value = 2166136261;
-  for (let i = 0; i < text.length; i++) {
-    value ^= text.charCodeAt(i);
-    value = Math.imul(value, 16777619);
-  }
-  return (value >>> 0) / 4294967295;
-};
-
-const nodes = ref([]);
+const nodes = shallowRef([]);
+const labels = [];
 const hovered = ref(null);
 const camera = ref({ scale: 1, x: 0, y: 0 });
 let drag = null;
@@ -78,27 +86,34 @@ const clamp = (value, lo, hi) => Math.min(hi, Math.max(lo, value));
 function layout() {
   const list = props.assets ?? [];
   const events = eventBySymbol.value;
-  const padX = 90;
-  const padY = 80;
+  const compact = list.length <= 10;
+  const padX = Math.min(width * 0.16, compact ? 78 : 46);
+  const padY = Math.min(height * 0.22, compact ? 67 : 45);
   const innerW = Math.max(1, width - padX * 2);
-  const innerH = Math.max(1, height - padY * 2);
+  const innerH = Math.max(1, height - padY * 2 - 22);
+  const density = clamp(Math.sqrt((width * height) / Math.max(1, list.length)) / 74, 0.68, 1.16);
 
   const byMomentum = [...list].sort((a, b) => (Number(a.change24h) || 0) - (Number(b.change24h) || 0));
   const byVolume = [...list].sort((a, b) => (Number(a.volume24h) || 0) - (Number(b.volume24h) || 0));
-  const rankMomentum = new Map(byMomentum.map((a, i) => [a.symbol, i / Math.max(1, list.length - 1)]));
-  const rankVolume = new Map(byVolume.map((a, i) => [a.symbol, i / Math.max(1, list.length - 1)]));
+  const rankMomentum = new Map(
+    byMomentum.map((a, i) => [a.symbol, list.length === 1 ? 0.5 : i / (list.length - 1)]),
+  );
+  const rankVolume = new Map(
+    byVolume.map((a, i) => [a.symbol, list.length === 1 ? 0.5 : i / (list.length - 1)]),
+  );
 
-  const laid = list.map(asset => {
+  const laid = list.map((asset) => {
     const anchorX = padX + (rankMomentum.get(asset.symbol) ?? 0.5) * innerW;
     const anchorY = padY + (1 - (rankVolume.get(asset.symbol) ?? 0.5)) * innerH;
     const event = events.get(asset.symbol) ?? null;
     const cap = Number.isFinite(asset.marketCap) ? asset.marketCap : 0;
-    const radius = clamp(2.2 + Math.sqrt(cap / 1e9) * 0.7, 2.2, 7) + (event ? 1.4 : 0);
-    return { ...asset, sector: sectorOf(asset), anchorX, anchorY, x: anchorX, y: anchorY, radius, event, phase: hash(asset.symbol) * Math.PI * 2 };
+    const radius =
+      density * ((compact ? 16 : 8) + clamp(Math.log10(1 + cap / 1e7) * 2, 0, 9) + (event ? 1 : 0));
+    return { ...asset, anchorX, anchorY, x: anchorX, y: anchorY, radius, event };
   });
 
   // Soft collision relaxation: keeps the semantic rank axes but stops clustering.
-  for (let iteration = 0; iteration < 240; iteration++) {
+  for (let iteration = 0; iteration < 65; iteration++) {
     for (let i = 0; i < laid.length; i++) {
       for (let j = i + 1; j < laid.length; j++) {
         const a = laid[i];
@@ -106,12 +121,18 @@ function layout() {
         let dx = b.x - a.x;
         let dy = b.y - a.y;
         let distance = Math.hypot(dx, dy);
-        const minDistance = a.radius + b.radius + 26;
-        if (distance === 0) { dx = 0.5; dy = 0.5; distance = 0.7; }
+        const minDistance = a.radius + b.radius + (compact ? 36 : 13) * density;
+        if (distance === 0) {
+          dx = 0.5;
+          dy = 0.5;
+          distance = 0.7;
+        }
         if (distance < minDistance) {
           const push = ((minDistance - distance) / distance) * 0.5;
-          a.x -= dx * push; a.y -= dy * push;
-          b.x += dx * push; b.y += dy * push;
+          a.x -= dx * push;
+          a.y -= dy * push;
+          b.x += dx * push;
+          b.y += dy * push;
         }
       }
     }
@@ -119,157 +140,172 @@ function layout() {
       node.x += (node.anchorX - node.x) * 0.014;
       node.y += (node.anchorY - node.y) * 0.014;
       node.x = clamp(node.x, 30, Math.max(30, width - 30));
-      node.y = clamp(node.y, 40, Math.max(40, height - 40));
+      node.y = clamp(node.y, 40, Math.max(40, height - 55));
     }
   }
 
+  clearAnchors();
   nodes.value = laid;
+  hovered.value = null;
+  scheduleDraw();
 }
 
-let stars = [];
-function seedStars() {
-  stars = Array.from({ length: 420 }, () => ({
-    x: Math.random(),
-    y: Math.random(),
-    r: Math.random() * 1.2 + 0.25,
-    phase: Math.random() * Math.PI * 2,
-    speed: 0.25 + Math.random() * 0.9,
-  }));
+function clearAnchors() {
+  for (const node of nodes.value) pointAnchors.delete(`asset:${node.symbol}`);
 }
 
 function resize() {
-  const element = host.value;
   const canvas = canvasRef.value;
-  if (!element || !canvas) return;
-  const rect = element.getBoundingClientRect();
+  const rect = host.value.getBoundingClientRect();
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  if (width !== rect.width || height !== rect.height) reset();
   width = rect.width;
   height = rect.height;
   canvas.width = Math.round(width * dpr);
   canvas.height = Math.round(height * dpr);
-  canvas.style.width = `${width}px`;
-  canvas.style.height = `${height}px`;
   ctx = canvas.getContext('2d');
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  if (!stars.length) seedStars();
   layout();
 }
 
-const color = node => {
-  if (!node.event) return `rgba(${SECTOR_COLORS[node.sector] ?? SECTOR_COLORS.other},`;
-  return node.event.type === 'volume_surge' ? 'rgba(183,255,95,' : 'rgba(246,189,96,';
-};
-
-function drawGalaxy(t) {
-  ctx.fillStyle = '#02070c';
-  ctx.fillRect(0, 0, width, height);
-
-  const nebulas = [
-    { x: width * 0.22, y: height * 0.28, r: Math.max(width, height) * 0.55, rgb: '76,58,120', a: 0.12 },
-    { x: width * 0.78, y: height * 0.68, r: Math.max(width, height) * 0.5, rgb: '28,86,110', a: 0.1 },
-    { x: width * 0.55, y: height * 0.15, r: Math.max(width, height) * 0.35, rgb: '40,70,120', a: 0.07 },
-  ];
-  for (const nebula of nebulas) {
-    const g = ctx.createRadialGradient(nebula.x, nebula.y, 0, nebula.x, nebula.y, nebula.r);
-    g.addColorStop(0, `rgba(${nebula.rgb},${nebula.a})`);
-    g.addColorStop(1, `rgba(${nebula.rgb},0)`);
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, width, height);
+const pictures = new Map();
+function logo(symbol) {
+  const src = icons[symbol];
+  if (!src) return;
+  if (pictures.get(symbol)?.src !== src) {
+    const img = new Image();
+    img.onload = scheduleDraw;
+    img.src = src;
+    pictures.set(symbol, img);
   }
-
-  const px = camera.value.x * 0.06;
-  const py = camera.value.y * 0.06;
-  for (const star of stars) {
-    const alpha = 0.12 + 0.35 * (0.5 + 0.5 * Math.sin(t * star.speed + star.phase));
-    ctx.fillStyle = `rgba(226,238,250,${alpha.toFixed(3)})`;
-    ctx.beginPath();
-    ctx.arc(star.x * width + px, star.y * height + py, star.r, 0, Math.PI * 2);
-    ctx.fill();
-  }
+  return pictures.get(symbol);
 }
-
-function drawHalos(t) {
-  const groups = new Map();
-  for (const node of nodes.value) {
-    if (node.sector === 'other') continue;
-    if (!groups.has(node.sector)) groups.set(node.sector, []);
-    groups.get(node.sector).push(node);
-  }
-  for (const [sector, members] of groups) {
-    if (members.length < 2) continue;
-    const cx = members.reduce((sum, n) => sum + n.anchorX, 0) / members.length;
-    const cy = members.reduce((sum, n) => sum + n.anchorY, 0) / members.length;
-    const radius = Math.max(...members.map(n => Math.hypot(n.anchorX - cx, n.anchorY - cy))) + 55;
-    const rgb = SECTOR_COLORS[sector] ?? SECTOR_COLORS.other;
-    const pulse = 0.085 + 0.02 * Math.sin(t * 0.5 + cx * 0.01);
-    const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, radius);
-    g.addColorStop(0, `rgba(${rgb},${pulse.toFixed(3)})`);
-    g.addColorStop(0.55, `rgba(${rgb},${(pulse * 0.5).toFixed(3)})`);
-    g.addColorStop(1, `rgba(${rgb},0)`);
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.arc(cx, cy, radius, 0, Math.PI * 2);
-    ctx.fill();
-  }
+function scheduleDraw() {
+  if (!frame && canvasRef.value) frame = requestAnimationFrame(draw);
 }
-
-function draw(time) {
-  if (!ctx) { frame = requestAnimationFrame(draw); return; }
-  if (!started) started = time;
-  const t = (time - started) / 1000;
-  const { scale, x: camX, y: camY } = camera.value;
-
-  drawGalaxy(t);
-
-  ctx.save();
-  ctx.translate(camX, camY);
-  ctx.scale(scale, scale);
-  drawHalos(t);
-
-  for (const node of nodes.value) {
-    const isFocus = node.symbol === props.focusedSymbol;
-    const isHover = hovered.value?.symbol === node.symbol;
-    const speed = node.event ? 2.6 : 0.7;
-    const breath = Math.sin(t * speed + node.phase) * (node.event ? 1.4 : 0.6);
-    const driftX = Math.sin(t * 0.22 + node.phase) * 4;
-    const driftY = Math.cos(t * 0.19 + node.phase * 1.3) * 3;
-    node.x += (node.anchorX + driftX - node.x) * 0.02;
-    node.y += (node.anchorY + driftY - node.y) * 0.02;
-    const radius = node.radius + breath + (isFocus ? 2.2 : 0);
-
-    if (node.event) {
-      const halo = ((t * 0.55 + node.phase) % 1);
-      ctx.beginPath();
-      ctx.strokeStyle = `${color(node)}${(0.32 * (1 - halo)).toFixed(3)})`;
-      ctx.lineWidth = 1 / scale;
-      ctx.arc(node.x, node.y, radius + halo * 26, 0, Math.PI * 2);
+function circle(x, y, radius) {
+  ctx.beginPath();
+  ctx.arc(x, y, radius, 0, 2 * Math.PI);
+}
+function draw() {
+  frame = 0;
+  if (!ctx || !canvasRef.value) return;
+  ctx.clearRect(0, 0, width, height);
+  const styles = getComputedStyle(host.value);
+  const color = (name) => styles.getPropertyValue('--' + name).trim();
+  const signal = color('signal'),
+    gain = color('gain'),
+    loss = color('loss');
+  const { scale, x: dx, y: dy } = camera.value;
+  const centerX = (width / 2) * scale + dx,
+    centerY = ((height - 22) / 2) * scale + dy;
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = '#b4dbff10';
+  for (let i = 1; i <= 5; i++) {
+    circle(centerX, centerY, i * Math.max(width, height) * 0.13 * scale);
+    ctx.stroke();
+  }
+  const active = props.focusedSymbol;
+  const points = nodes.value
+    .map((n) => ({
+      ...n,
+      x: n.x * scale + dx,
+      y: n.y * scale + dy,
+      r: n.radius * Math.sqrt(scale) + (n.symbol === active ? 3 : 0),
+      priority:
+        n.symbol === active
+          ? Infinity
+          : hovered.value?.symbol === n.symbol
+            ? 1e6
+            : n.radius + (n.event ? 3 : 0),
+    }))
+    .filter((p) => p.x >= 0 && p.y >= 0 && p.x <= width && p.y <= height)
+    .sort((a, b) => a.priority - b.priority);
+  const selected = points.find((n) => n.symbol === active);
+  if (selected) {
+    ctx.save();
+    ctx.strokeStyle = signal;
+    ctx.globalAlpha = 0.4;
+    ctx.setLineDash([3, 5]);
+    ctx.beginPath();
+    ctx.moveTo(0, selected.y);
+    ctx.lineTo(width, selected.y);
+    ctx.moveTo(selected.x, 0);
+    ctx.lineTo(selected.x, height);
+    ctx.stroke();
+    ctx.restore();
+  }
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const occupied = [];
+  for (const p of points) {
+    const { x, y, r, symbol } = p;
+    const accent =
+      symbol === active ? signal : !Number.isFinite(p.change24h) ? '#9caec2' : p.change24h < 0 ? loss : gain;
+    ctx.save();
+    ctx.strokeStyle = accent;
+    ctx.globalAlpha = symbol === active ? 1 : 0.78;
+    ctx.lineWidth = symbol === active ? 2 : 1;
+    circle(x, y, r + 2);
+    ctx.stroke();
+    if (p.event || symbol === active || hovered.value?.symbol === symbol) {
+      ctx.globalAlpha = 0.16;
+      ctx.lineWidth = 6;
+      circle(x, y, r + 6);
       ctx.stroke();
     }
-
-    ctx.beginPath();
-    ctx.fillStyle = `${color(node)}${node.event ? 0.95 : 0.5})`;
-    ctx.arc(node.x, node.y, radius, 0, Math.PI * 2);
+    ctx.restore();
+    ctx.save();
+    circle(x, y, r);
+    ctx.fillStyle = '#1b2a3d';
     ctx.fill();
-
-    if (node.event || isFocus || isHover) {
-      ctx.beginPath();
-      ctx.strokeStyle = isFocus ? 'rgba(234,242,239,.9)' : `${color(node)}0.9)`;
-      ctx.lineWidth = (isFocus ? 1.4 : 1) / scale;
-      ctx.arc(node.x, node.y, radius + (isFocus ? 6 : 3.5), 0, Math.PI * 2);
-      ctx.stroke();
+    ctx.clip();
+    const img = logo(symbol);
+    if (img?.naturalWidth) ctx.drawImage(img, x - r, y - r, 2 * r, 2 * r);
+    else {
+      ctx.fillStyle = accent;
+      ctx.font = `bold ${Math.round(r)}px system-ui`;
+      ctx.fillText(symbol[0], x, y);
     }
-
-    if (node.event || isFocus) {
-      ctx.fillStyle = isFocus ? 'rgba(234,242,239,.85)' : 'rgba(156,181,166,.66)';
-      ctx.font = `${(isFocus ? 10 : 9) / scale}px "IBM Plex Mono", monospace`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'top';
-      ctx.fillText(node.symbol, node.x, node.y + radius + 6);
-    }
+    ctx.restore();
+    occupied.push([x - r - 4, y - r - 4, x + r + 4, y + r + 4]);
   }
-
-  ctx.restore();
-  frame = requestAnimationFrame(draw);
+  labels.length = 0;
+  // Reserve space for the axes and controls before placing high-priority labels.
+  occupied.push([0, 0, 84, 24], [0, height - 31, width, height]);
+  for (const { x, y, r, symbol, change24h } of points.reverse()) {
+    const focus = symbol === active;
+    const text = (focus && width > 460) || nodes.value.length <= 8 ? `${symbol}  ${pct(change24h)}` : symbol;
+    ctx.font = `600 ${focus ? 12 : 11}px system-ui`;
+    const half = Math.ceil(ctx.measureText(text).width / 2) + 5;
+    const spots = [
+      [clamp(x, half + 3, width - half - 3), y + r + 16],
+      [clamp(x, half + 3, width - half - 3), y - r - 16],
+      [x + r + half + 6, y],
+      [x - r - half - 6, y],
+    ];
+    const spot = spots.find(
+      ([a, b]) =>
+        a - half > 0 &&
+        a + half < width &&
+        b > 10 &&
+        b < height - 10 &&
+        !occupied.some(
+          ([l, t, right, bottom]) => a + half > l && a - half < right && b + 10 > t && b - 10 < bottom,
+        ),
+    );
+    if (!spot && !focus) continue;
+    const [a, b] = spot ?? [clamp(x, half, width - half), y > height / 2 ? y - r - 16 : y + r + 16];
+    occupied.push([a - half, b - 10, a + half, b + 10]);
+    ctx.fillStyle = focus ? signal : '#0a111de6';
+    ctx.beginPath();
+    ctx.roundRect(a - half, b - 9, half * 2, 18, 5);
+    ctx.fill();
+    ctx.fillStyle = focus ? '#080d14' : '#d8e2ee';
+    ctx.fillText(text, a, b);
+    labels.push({ symbol, x: a, y: b, half });
+  }
+  publishAnchors();
 }
 
 const toWorld = (clientX, clientY) => {
@@ -282,18 +318,28 @@ const toWorld = (clientX, clientY) => {
 
 function hitTest(clientX, clientY) {
   const point = toWorld(clientX, clientY);
+  const { x, y, scale } = camera.value;
+  const label = labels.find(
+    (l) => Math.abs(point.x * scale + x - l.x) <= l.half && Math.abs(point.y * scale + y - l.y) <= 10,
+  );
+  if (label) return nodes.value.find((n) => n.symbol === label.symbol);
   let best = null;
-  let bestDistance = 20 / camera.value.scale;
+  let bestDistance = Infinity;
   for (const node of nodes.value) {
     const distance = Math.hypot(node.x - point.x, node.y - point.y);
-    if (distance < bestDistance) { best = node; bestDistance = distance; }
+    if (
+      distance < bestDistance &&
+      distance * camera.value.scale <= Math.max(16, node.radius * Math.sqrt(camera.value.scale) + 5)
+    ) {
+      best = node;
+      bestDistance = distance;
+    }
   }
   return best;
 }
 
 function onDown(event) {
   if (event.button !== 0) return;
-  const rect = canvasRef.value.getBoundingClientRect();
   drag = {
     startX: event.clientX,
     startY: event.clientY,
@@ -312,17 +358,17 @@ function onMove(event) {
     const dy = event.clientY - drag.startY;
     if (Math.abs(dx) + Math.abs(dy) > 4) drag.moved = true;
     if (drag.moved) {
+      hovered.value = null;
       camera.value = {
         ...camera.value,
-        x: clamp(drag.originX + dx, -width * camera.value.scale * 0.5, width * camera.value.scale * 0.5),
-        y: clamp(drag.originY + dy, -height * camera.value.scale * 0.5, height * camera.value.scale * 0.5),
+        x: clamp(drag.originX + dx, width * (0.2 - camera.value.scale), width * 0.8),
+        y: clamp(drag.originY + dy, height * (0.2 - camera.value.scale), height * 0.8),
       };
       return;
     }
   }
   const node = hitTest(event.clientX, event.clientY);
   if (node) {
-    const rect = canvasRef.value.getBoundingClientRect();
     hovered.value = {
       ...node,
       screenX: node.x * camera.value.scale + camera.value.x,
@@ -337,10 +383,11 @@ function onMove(event) {
 
 function onUp(event) {
   if (!drag) return;
-  const wasClick = !drag.moved;
+  const wasClick = !drag.moved && event.type !== 'pointercancel';
   const node = drag.node;
   drag = null;
   canvasRef.value.style.cursor = 'grab';
+  if (event.pointerType === 'touch') onLeave();
   if (wasClick && node) emit('select', node.symbol);
 }
 
@@ -353,8 +400,15 @@ function onWheel(event) {
   const rect = canvasRef.value.getBoundingClientRect();
   const cursorX = event.clientX - rect.left;
   const cursorY = event.clientY - rect.top;
+  zoom(Math.exp(-event.deltaY * 0.0012), cursorX, cursorY);
+}
+function reset() {
+  camera.value = { scale: 1, x: 0, y: 0 };
+}
+function zoom(factor, cursorX = width / 2, cursorY = height / 2) {
+  hovered.value = null;
   const previous = camera.value;
-  const nextScale = clamp(previous.scale * Math.exp(-event.deltaY * 0.0012), 0.7, 5);
+  const nextScale = clamp(previous.scale * factor, 0.7, 5);
   if (nextScale === previous.scale) return;
   const worldX = (cursorX - previous.x) / previous.scale;
   const worldY = (cursorY - previous.y) / previous.scale;
@@ -363,16 +417,13 @@ function onWheel(event) {
     x: cursorX - worldX * nextScale,
     y: cursorY - worldY * nextScale,
   };
-  requestAnimationFrame(publishAnchors);
 }
 
 function onDoubleClick(event) {
   const node = hitTest(event.clientX, event.clientY);
-  if (!node) {
-    camera.value = { scale: 1, x: 0, y: 0 };
-    return;
-  }
-  camera.value = { scale: Math.min(3, camera.value.scale * 1.6), x: 0, y: 0 };
+  if (!node) return reset();
+  const scale = Math.min(5, camera.value.scale * 1.6);
+  camera.value = { scale, x: width / 2 - node.x * scale, y: height / 2 - node.y * scale };
 }
 
 function publishAnchors() {
@@ -386,50 +437,142 @@ function publishAnchors() {
       y: rect.top + node.y * scale + camY,
     });
   }
-  const focused = nodes.value.find(node => node.symbol === props.focusedSymbol);
-  if (focused) {
-    emit('focus-vector', {
-      symbol: focused.symbol,
-      x: clamp(((focused.x * scale + camX) - width / 2) / (width / 2), -1, 1),
-      y: clamp(((focused.y * scale + camY) - height / 2) / (height / 2), -1, 1),
-    });
-  }
+  bumpLayout();
 }
 
 let observer = null;
 onMounted(() => {
-  resize();
-  observer = new ResizeObserver(() => { resize(); publishAnchors(); });
-  if (host.value) observer.observe(host.value);
-  frame = requestAnimationFrame(draw);
-  setTimeout(publishAnchors, 150);
-  if (canvasRef.value) canvasRef.value.style.cursor = 'grab';
+  observer = new ResizeObserver(resize);
+  observer.observe(host.value);
 });
 onUnmounted(() => {
   cancelAnimationFrame(frame);
+  clearAnchors();
   observer?.disconnect();
 });
 
-watch(() => [props.assets, props.events, props.focusedSymbol], () => {
-  layout();
-  requestAnimationFrame(publishAnchors);
-});
-watch(camera, () => requestAnimationFrame(publishAnchors), { deep: true });
+watch(() => [props.assets, props.events], layout);
+watch(
+  () => props.focusedSymbol,
+  (symbol) => {
+    const node = nodes.value.find((n) => n.symbol === symbol);
+    const { x, y, scale } = camera.value;
+    if (
+      node &&
+      (node.x * scale + x < 24 ||
+        node.x * scale + x > width - 24 ||
+        node.y * scale + y < 24 ||
+        node.y * scale + y > height - 36)
+    ) {
+      camera.value = { scale, x: width / 2 - node.x * scale, y: height / 2 - node.y * scale };
+    }
+    scheduleDraw();
+  },
+);
+watch([camera, () => hovered.value?.symbol, () => prefs.value.color], scheduleDraw, { flush: 'post' });
+watch(icons, scheduleDraw);
 
-const price = value => !Number.isFinite(value) ? '--' : value >= 1 ? `$${value.toFixed(2)}` : `$${value.toPrecision(4)}`;
-const pct = value => Number.isFinite(value) ? `${value >= 0 ? '+' : ''}${value.toFixed(2)}%` : '--';
+const price = (value) =>
+  !Number.isFinite(value) ? '--' : value >= 1 ? `$${value.toFixed(2)}` : `$${value.toPrecision(4)}`;
+const pct = (value) => (Number.isFinite(value) ? `${value >= 0 ? '+' : ''}${value.toFixed(2)}%` : '--');
 </script>
 
 <style scoped>
-.market-map{position:absolute;inset:0;overflow:hidden;background:#02070c}
-canvas{display:block;width:100%;height:100%;touch-action:none}
-.caption{position:absolute;font-size:8px;letter-spacing:.18em;text-transform:uppercase;color:var(--dim);pointer-events:none}
-.cap-x{left:50%;bottom:14px;transform:translateX(-50%)}
-.cap-y{left:14px;top:14px}
-.zoom{position:absolute;right:16px;bottom:14px;font-size:9px;letter-spacing:.12em;color:var(--dim);pointer-events:none}
-.tooltip{position:absolute;transform:translate(-50%,-140%);display:grid;gap:2px;padding:8px 10px;border:1px solid var(--line);background:var(--panel);box-shadow:var(--depth-panel);font-size:9px;line-height:1.4;color:var(--muted);pointer-events:none;white-space:nowrap;z-index:5}
-.tooltip b{font-size:10px;letter-spacing:.1em;color:var(--brand-ink)}
-.tooltip em{font-style:normal;font-size:8px;letter-spacing:.14em;color:var(--dim)}
-.tooltip span{color:var(--muted)}
-.empty{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);margin:0;font-size:10px;letter-spacing:.14em;color:var(--dim)}
+.market-map {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse at center, #13233865, transparent 78%),
+    radial-gradient(#93b7de22 0.8px, transparent 1px) center/22px 22px,
+    var(--night);
+}
+canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: grab;
+}
+.caption {
+  position: absolute;
+  font: 11px var(--ui);
+  color: var(--muted);
+  pointer-events: none;
+}
+.cap-x {
+  left: 14px;
+  bottom: 12px;
+}
+.cap-y {
+  left: 14px;
+  top: 6px;
+}
+.zoom {
+  position: absolute;
+  right: 14px;
+  bottom: 5px;
+  display: flex;
+  align-items: center;
+  border-radius: 8px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+}
+.zoom button {
+  display: grid;
+  place-items: center;
+  height: 29px;
+  min-width: 30px;
+  font: 11px var(--font-mono);
+  border: none;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+.zoom button:hover {
+  color: var(--signal);
+}
+.tooltip {
+  position: absolute;
+  transform: translateX(-50%);
+  width: 184px;
+  overflow: hidden;
+  border-radius: 10px;
+  display: grid;
+  gap: 2px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  box-shadow: var(--depth-panel);
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--muted);
+  pointer-events: none;
+  white-space: nowrap;
+  z-index: 5;
+}
+.tooltip b {
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  color: var(--brand-ink);
+}
+.tooltip em {
+  font-style: normal;
+  font-size: 8px;
+  letter-spacing: 0.14em;
+  color: var(--dim);
+}
+.tooltip span {
+  color: var(--muted);
+}
+.empty {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  margin: 0;
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  color: var(--dim);
+}
 </style>

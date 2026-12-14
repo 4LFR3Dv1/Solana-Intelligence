@@ -1,22 +1,44 @@
-import { snapshot, evidence, configured, globalContext, assetDetail, events, aboutFor } from './coingecko.mjs';
+import { analystResponse } from './analyst-response.mjs';
+import { presenceApi } from './presence-api.mjs';
+import {
+  snapshot,
+  markets,
+  liquidityOf,
+  evidence,
+  configured,
+  globalContext,
+  assetDetail,
+  events,
+  aboutFor,
+} from './coingecko.mjs';
 import { completeAgent } from './agent.mjs';
 import { investigate } from './agent/investigate.mjs';
 import { chat } from './agent/chat.mjs';
 import { runsFor } from './journal.mjs';
 import { startAutonomy, getAutonomyState, scanAutonomy, noteUserActivity } from './agent/autonomy.mjs';
 import { startTelegram, telegramStatus } from './telegram.mjs';
+import { startCommunity, communityStatus } from './community.mjs';
 
+const presence = presenceApi({ snapshot, liquidityOf });
+const economy = presence.economy;
+if (configured().key && process.env.SI_MONITOR !== '0') {
+  setInterval(() => presence.scan(markets).catch(() => {}), 120000).unref();
+}
 void startTelegram();
+startCommunity(markets);
 startAutonomy();
 
 const iconCache = new Map();
 
-async function iconEntry(url) {
+async function iconEntry(url, signal = AbortSignal.timeout(10000)) {
   let entry = iconCache.get(url);
   if (!entry) {
-    const upstream = await fetch(url, { signal: AbortSignal.timeout(10000) });
+    const upstream = await fetch(url, { signal });
     if (!upstream.ok) throw new Error('icon_unavailable');
-    entry = { type: upstream.headers.get('content-type') || 'image/png', body: Buffer.from(await upstream.arrayBuffer()) };
+    entry = {
+      type: upstream.headers.get('content-type') || 'image/png',
+      body: Buffer.from(await upstream.arrayBuffer()),
+    };
     iconCache.set(url, entry);
   }
   return entry;
@@ -43,12 +65,50 @@ const readBody = async (req, limit = 16 * 1024) => {
 
 export async function handleApi(req, res) {
   const url = new URL(req.url, 'http://localhost');
+  if (req.method === 'GET' && url.pathname === '/api/community') {
+    return json(res, 200, communityStatus());
+  }
 
+  if (req.method === 'POST') {
+    const origin = req.headers.origin;
+    if (
+      req.headers['sec-fetch-site'] === 'cross-site' ||
+      (origin && !['http://' + req.headers.host, 'https://' + req.headers.host].includes(origin))
+    )
+      return json(res, 403, { error: 'foreign_origin' });
+  }
+  if (url.pathname.startsWith('/api/x402/v1/')) return economy.handle(req, res, url, json, readBody);
+  if (url.pathname === '/api/space') return presence.handle(req, res, url, json, readBody);
+  const owner = presence.owner(req);
+  const prefs = owner && presence.space.account(owner).prefs;
+  if (url.pathname.startsWith('/api/analyst/')) {
+    if (!prefs?.investigate || req.headers['x-si-owner'] !== owner)
+      return json(res, 403, { error: 'Enable investigations in your workspace' });
+    try {
+      presence.throttle('analyst:' + owner, 10);
+    } catch {
+      return json(res, 429, { error: 'Rate limited' });
+    }
+  }
   if (url.pathname === '/api/autonomy') {
-    return json(res, 200, await getAutonomyState());
+    if (!prefs?.monitor || !prefs.investigate)
+      return json(res, 200, { enabled: false, phase: 'idle', memory: [] });
+    const data = await getAutonomyState();
+    if (prefs.assets.length) {
+      const allowed = new Set(
+        (await markets().catch(() => [])).filter((a) => prefs.assets.includes(a.id)).map((a) => a.symbol),
+      );
+      for (const field of ['mission', 'lastMission'])
+        if (!allowed.has(data[field]?.symbol)) data[field] = null;
+      data.phase = data.mission?.phase ?? 'idle';
+      data.memory = data.memory.filter((m) => allowed.has(m.symbol));
+    }
+    return json(res, 200, data);
   }
 
   if (url.pathname === '/api/autonomy/scan') {
+    if (!prefs?.investigate || !prefs.monitor || req.headers['x-si-owner'] !== owner)
+      return json(res, 403, { error: 'scan_disabled' });
     if (req.method !== 'POST') return json(res, 405, { error: 'method_not_allowed' });
     if (process.env.SI_AUTONOMY_ALLOW_SCAN !== '1') return json(res, 403, { error: 'scan_disabled' });
     return json(res, 200, await scanAutonomy({ force: true }));
@@ -70,9 +130,24 @@ export async function handleApi(req, res) {
       }
       const message = typeof payload?.message === 'string' ? payload.message.trim().slice(0, 400) : '';
       if (!message) return json(res, 400, { error: 'message_required' });
-      const symbol = typeof payload?.symbol === 'string' && /^[A-Za-z0-9]{2,12}$/.test(payload.symbol) ? payload.symbol.toUpperCase() : null;
+      const symbol =
+        typeof payload?.symbol === 'string' && /^[A-Za-z0-9]{2,12}$/.test(payload.symbol)
+          ? payload.symbol.toUpperCase()
+          : null;
       noteUserActivity();
-      const stream = String(req.headers.accept ?? '').includes('text/event-stream') || payload?.stream === true;
+      const history = presence.space
+        .many(
+          "SELECT kind,at,data FROM items WHERE owner=? AND kind IN ('investigation','move') ORDER BY seq DESC LIMIT 4",
+          owner,
+        )
+        .map((r) => ({
+          type: r.kind,
+          symbol: JSON.parse(r.data).symbol,
+          investigatedAt: new Date(r.at).toISOString(),
+          status: 'recorded',
+        }));
+      const stream =
+        String(req.headers.accept ?? '').includes('text/event-stream') || payload?.stream === true;
 
       if (stream) {
         res.writeHead(200, {
@@ -92,25 +167,29 @@ export async function handleApi(req, res) {
             message,
             symbol,
             assets: snap.assets,
-            onStage: stage => send('stage', stage),
+            owner,
+            history,
+            voice: prefs.voice,
+            onStage: ({ stage }) => { if (stage === 'observation') send('stage', { stage }); },
           });
-          send('result', { result });
+          presence.record(owner, result);
+          send('result', { result: analystResponse(result) });
         } catch (error) {
-          const detail = error instanceof Error ? error.message : String(error);
-          send('error', { error: detail.slice(0, 300), code: error?.code ?? null });
+          send('error', { error: 'Market analysis is temporarily unavailable.' });
         }
         res.end();
         return;
       }
 
       const snap = await snapshot();
-      const result = await chat({ message, symbol, assets: snap.assets });
-      return json(res, 200, result);
+      const result = await chat({ message, symbol, assets: snap.assets, owner, history, voice: prefs.voice });
+      presence.record(owner, result);
+      return json(res, 200, analystResponse(result));
     } catch (error) {
       const text = error instanceof Error ? error.message : String(error);
       if (text === 'body_too_large') return json(res, 413, { error: 'body_too_large' });
       if (error?.code === 'unknown_asset') return json(res, 404, { error: 'unknown_asset' });
-      return json(res, 502, { error: 'chat_failed', detail: text.slice(0, 300) });
+      return json(res, 502, { error: 'chat_failed' });
     }
   }
 
@@ -127,13 +206,15 @@ export async function handleApi(req, res) {
       const symbol = typeof payload?.symbol === 'string' ? payload.symbol.trim().toUpperCase() : '';
       if (!/^[A-Z0-9]{2,12}$/.test(symbol)) return json(res, 400, { error: 'symbol_required' });
       noteUserActivity();
-      const result = await investigate(symbol);
-      return json(res, 200, result);
+      const result = await investigate(symbol, { owner });
+      delete result.file;
+      presence.record(owner, result);
+      return json(res, 200, analystResponse(result));
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       if (message === 'body_too_large') return json(res, 413, { error: 'body_too_large' });
       if (error?.code === 'unknown_asset') return json(res, 404, { error: 'unknown_asset' });
-      return json(res, 502, { error: 'investigation_failed', detail: message.slice(0, 300) });
+      return json(res, 502, { error: 'investigation_failed' });
     }
   }
 
@@ -156,7 +237,7 @@ export async function handleApi(req, res) {
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       if (message === 'body_too_large') return json(res, 413, { error: 'body_too_large' });
-      return json(res, 502, { error: 'agent_failure', detail: message.slice(0, 300) });
+      return json(res, 502, { error: 'agent_failure' });
     }
   }
 
@@ -165,22 +246,45 @@ export async function handleApi(req, res) {
   try {
     if (url.pathname === '/api/health') {
       const config = configured();
-      return json(res, 200, { ok: config.key, source: 'coingecko', baseUrl: config.baseUrl, category: config.category, universe: config.universe, deep: config.deep });
+      return json(res, 200, {
+        ok: config.key,
+        source: 'coingecko',
+        baseUrl: config.baseUrl,
+        category: config.category,
+        universe: config.universe,
+        deep: config.deep,
+      });
     }
-
 
     if (url.pathname === '/api/icons') {
       const snap = await snapshot();
-      const wanted = (url.searchParams.get('symbols') || '').split(',').map(s => s.trim().toUpperCase()).filter(Boolean);
-      const list = wanted.length ? snap.assets.filter(asset => wanted.includes(asset.symbol)) : snap.assets;
+      const wanted = (url.searchParams.get('symbols') || '')
+        .split(',')
+        .map((s) => s.trim().toUpperCase())
+        .filter(Boolean);
+      const list = wanted.length ? snap.assets.filter((asset) => wanted.includes(asset.symbol)) : snap.assets;
       const out = {};
-      await Promise.all(list.map(async asset => {
-        if (!asset.image) return;
-        try {
-          const entry = await iconEntry(asset.image);
-          out[asset.symbol] = `data:${entry.type};base64,${entry.body.toString('base64')}`;
-        } catch { /* skip missing icon */ }
-      }));
+      // Bound concurrent image downloads on a cold start. A missing icon falls back to initials.
+      const deadline = AbortSignal.timeout(10000);
+      const download = async (asset) => {
+        const entry = await iconEntry(asset.image, deadline);
+        out[asset.symbol] = `data:${entry.type};base64,${entry.body.toString('base64')}`;
+      };
+      const images = list.filter((asset) => asset.image).values();
+      const missed = [];
+      const worker = async () => {
+        for (const asset of images) {
+          if (deadline.aborted) return;
+          try {
+            await download(asset);
+          } catch {
+            missed.push(asset);
+          }
+        }
+      };
+      await Promise.all(Array.from({ length: Math.min(10, list.length) }, worker));
+      // Retry isolated failures once within the same time budget.
+      if (missed.length <= 10 && !deadline.aborted) await Promise.allSettled(missed.map(download));
       res.setHeader('cache-control', 'public, max-age=3600');
       return json(res, 200, out);
     }
@@ -188,11 +292,14 @@ export async function handleApi(req, res) {
     if (url.pathname.startsWith('/api/icon/')) {
       const symbol = decodeURIComponent(url.pathname.slice('/api/icon/'.length)).toUpperCase();
       const snap = await snapshot();
-      const asset = snap.assets.find(a => a.symbol === symbol);
+      const asset = snap.assets.find((a) => a.symbol === symbol);
       if (!asset?.image) return json(res, 404, { error: 'no_icon' });
       let entry;
-      try { entry = await iconEntry(asset.image); }
-      catch { return json(res, 404, { error: 'icon_unavailable' }); }
+      try {
+        entry = await iconEntry(asset.image);
+      } catch {
+        return json(res, 404, { error: 'icon_unavailable' });
+      }
       res.statusCode = 200;
       res.setHeader('content-type', entry.type);
       res.setHeader('cache-control', 'public, max-age=86400');
@@ -200,6 +307,25 @@ export async function handleApi(req, res) {
     }
     if (url.pathname === '/api/market') {
       const data = await snapshot();
+      if (url.searchParams.has('preview')) {
+        const ids = url.searchParams.get('preview').split(',').slice(0, 5);
+        const valid = data.assets.filter((a) => a.price > 0 && Number.isFinite(a.change24h));
+        const preferred = ids.map((id) => valid.find((a) => a.id === id)).filter(Boolean);
+        const assets = [...new Set([...preferred, ...valid])]
+          .slice(0, 5)
+          .map(({ id, symbol, name, price, change24h, volume24h, rvol, sparkline }) => ({
+            id,
+            symbol,
+            name,
+            price,
+            change24h,
+            volume24h,
+            rvol,
+            sparkline,
+          }));
+        return json(res, 200, { fetchedAt: data.fetchedAt, assets });
+      }
+      if (owner && prefs.monitor) presence.space.observe(data.assets, Date.now(), owner);
       return json(res, 200, data);
     }
 
@@ -221,7 +347,9 @@ export async function handleApi(req, res) {
     }
     const runsMatch = url.pathname.match(/^\/api\/runs\/([A-Z0-9]{2,12})$/i);
     if (runsMatch) {
-      const data = await runsFor(runsMatch[1].toUpperCase());
+      if (!owner) return json(res, 401, { error: 'Sign in to continue' });
+      const data = (await runsFor(runsMatch[1].toUpperCase(), owner))
+        .map(({kind,status,startedAt,completedAt}) => ({kind,status,startedAt,completedAt}));
       return json(res, 200, { symbol: runsMatch[1].toUpperCase(), runs: data });
     }
     const assetMatch = url.pathname.match(/^\/api\/asset\/([A-Z0-9]{2,12})$/i);
@@ -242,6 +370,6 @@ export async function handleApi(req, res) {
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     const status = /not configured/i.test(message) ? 503 : 502;
-    return json(res, status, { error: 'upstream_failure', detail: message.slice(0, 300) });
+    return json(res, status, { error: 'upstream_failure' });
   }
 }

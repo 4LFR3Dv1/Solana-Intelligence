@@ -109,8 +109,9 @@ const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
 const round = (n, digits = 2) => (Number.isFinite(n) ? Number(n.toFixed(digits)) : null);
 const downsample = (values, size = 28) => {
   if (!Array.isArray(values) || !values.length) return [];
-  const step = Math.max(1, Math.floor(values.length / size));
-  return values.filter((_, i) => i % step === 0).slice(-size).map(v => Number(v.toFixed(2)));
+  const count = Math.min(size, values.length);
+  // Sample both endpoints, including the latest price. Preserve sub-cent prices.
+  return Array.from({length:count},(_,i)=>values[Math.round(i*(values.length-1)/Math.max(1,count-1))]);
 };
 
 export function scoreOf({ change24h, rvol }) {
@@ -153,6 +154,7 @@ export async function markets() {
         symbol: (row.symbol || '').toUpperCase(),
         name: row.name,
         price: row.current_price,
+        observedAt: row.last_updated || new Date().toISOString(),
         change1h: row.price_change_percentage_1h_in_currency,
         change24h: row.price_change_percentage_24h,
         change7d: row.price_change_percentage_7d_in_currency,
@@ -166,7 +168,7 @@ export async function markets() {
         circulating: row.circulating_supply,
         totalSupply: row.total_supply,
         maxSupply: row.max_supply,
-        sparkline: downsample(row.sparkline_in_7d?.price ?? []),
+        sparkline: downsample(row.sparkline_in_7d?.price ?? [], 96),
         image: row.image,
       }));
   }, {

@@ -12,17 +12,18 @@ const evidence = {
   api: {},
 };
 const record = (name, detail = {}) => evidence.checks.push({ name, ...detail });
-const origin = 'http://127.0.0.1:4173';
+const port=process.env.SI_VISUAL_PORT || '4173';
+const origin = 'http://127.0.0.1:'+port;
 const offlineAllowed = process.env.SI_VISUAL_OFFLINE === '1';
 
-await mkdir('evidence', { recursive: true });
+await mkdir('evidence/personal', { recursive: true });
 const dist = await stat('dist/index.html').catch(() => null);
 if (!dist) throw Error('dist/index.html missing — run npm run build first');
 
 const server = spawn(
   process.execPath,
-  ['node_modules/vite/bin/vite.js', 'preview', '--host', '127.0.0.1', '--port', '4173', '--strictPort'],
-  { stdio: 'inherit', env: { ...process.env, SI_AUTONOMY: '0' } },
+  ['node_modules/vite/bin/vite.js', 'preview', '--host', '127.0.0.1', '--port', port, '--strictPort'],
+  { stdio: 'inherit', env: { ...process.env, SI_AUTONOMY: '0', SI_SPACE_DB: ':memory:', SI_MONITOR:'0', SI_TELEGRAM_BOT_TOKEN:'' } },
 );
 let browser;
 
@@ -69,13 +70,15 @@ try {
 
   const apiPaths = [];
   const page = await browser.newPage({ viewport: { width: 1600, height: 950 }, deviceScaleFactor: 1 });
+  const signup=await page.request.post(origin+'/api/space',{headers:{'x-si':'workspace'},data:{action:'register',handle:'visualcheck',password:crypto.randomUUID(),prefs:{assets:[]}}});
+  assert.equal(signup.status(),200);
   await instrument(page, apiPaths);
-  await page.goto(origin, { waitUntil: 'domcontentloaded' });
+  await page.goto(origin + '/app', { waitUntil: 'domcontentloaded' });
 
-  const canvas = page.locator('[data-testid="market-map"] canvas');
+  const canvas = page.locator('[data-testid="market-flow"] canvas');
   await canvas.waitFor({ timeout: 30000 });
   await page.waitForFunction(() => {
-    const element = document.querySelector('[data-testid="market-map"] canvas');
+    const element = document.querySelector('[data-testid="market-flow"] canvas');
     return element instanceof HTMLCanvasElement && element.width >= 300 && element.height >= 300;
   }, null, { timeout: 30000 });
 
@@ -89,8 +92,8 @@ try {
   }));
   assert.ok(shell.socket, 'the island must expose the Xenos socket');
   assert.ok(shell.pulse, 'Market Pulse should be open by default');
-  assert.match(shell.pulse, /BREADTH/);
-  assert.match(shell.pulse, /UNIVERSE/);
+  assert.match(shell.pulse, /breadth/i);
+  assert.match(shell.pulse, /universe/i);
   record('shell renders', { ...shell, pulse: shell.pulse.slice(0, 160) });
 
   const mapBox = await canvas.boundingBox();
@@ -101,17 +104,62 @@ try {
     await page.waitForFunction(() => !document.querySelector('[data-testid="market-loading"]'), null, { timeout: 30000 });
     await page.waitForFunction(() => document.querySelectorAll('.watchlist img.icon').length >= 50, null, { timeout: 30000 });
 
-    const beforeZoom = await page.locator('.zoom').innerText();
+    await page.waitForFunction(() => [...document.querySelectorAll('.watchlist img.icon')].every(i => i.complete));
+    await page.waitForTimeout(150);
+    await page.screenshot({path:'evidence/personal/flow.png'});
+    const beforeZoom = await page.locator('.flow-windows [aria-pressed=true]').innerText();
     await page.mouse.move(mapBox.x + mapBox.width / 2, mapBox.y + mapBox.height / 2);
     for (let i = 0; i < 3; i++) await page.mouse.wheel(0, -240);
     await page.waitForTimeout(400);
-    const afterZoom = await page.locator('.zoom').innerText();
-    assert.notEqual(afterZoom, beforeZoom, 'wheel must change the camera scale');
+    const afterZoom = await page.locator('.flow-windows [aria-pressed=true]').innerText();
+    assert.notEqual(afterZoom, beforeZoom, 'wheel must change the time window');
     await page.mouse.move(mapBox.x + mapBox.width / 2, mapBox.y + mapBox.height / 2);
     await page.mouse.down();
     await page.mouse.move(mapBox.x + mapBox.width / 2 + 120, mapBox.y + mapBox.height / 2 + 60, { steps: 6 });
     await page.mouse.up();
-    record('map zoom and pan', { beforeZoom, afterZoom, mapBox });
+    await page.getByRole('slider',{name:'Replay position'}).waitFor();
+    await page.locator('.rover.traveling').waitFor();
+    await page.waitForTimeout(440);
+    await page.screenshot({path:'evidence/personal/replay.png'});
+    await page.locator('.agent-toggle').click();
+    await page.locator('.xenos-socket .xenos').waitFor();
+    await page.locator('.agent-toggle').click();
+    const slider = page.getByRole('slider', { name: 'Replay position' });
+    await slider.press('Home');
+    await slider.press('ArrowRight');
+    assert.equal(Number(await slider.inputValue()), 1);
+    await page.getByRole('button', { name: 'Play replay' }).click();
+    await page.waitForTimeout(650);
+    const playback = await page.evaluate(async () => {
+      const guide = document.querySelector('.flow-guide');
+      const range = document.querySelector('.flow-axis input');
+      const positions = new Set(), steps = new Set();
+      let error = 0, last = 0;
+      const start = performance.now();
+      while (performance.now() - start < 850) {
+        await new Promise(resolve => requestAnimationFrame(resolve));
+        const x = guide.getBoundingClientRect().left;
+        if (x < last) throw new Error('Replay moved backwards');
+        const agent = document.querySelector('.rover.traveling').getBoundingClientRect();
+        error = Math.max(error, Math.abs(agent.x + agent.width / 2 - x));
+        last = x;
+        positions.add(x);
+        steps.add(Math.floor(Number(range.value)));
+      }
+      return { positions: positions.size, samples: steps.size, error };
+    });
+    assert(playback.positions > playback.samples, 'Replay should move between samples');
+    assert(playback.error < 2, 'Xenos should stay aligned with the replay cursor');
+    await page.getByRole('button', { name: 'Pause replay' }).click();
+    const paused = await slider.inputValue();
+    await page.getByRole('button', { name: 'Replay speed 1×' }).click();
+    await page.getByRole('button', { name: 'Replay speed 2×' }).click();
+    await page.getByRole('button', { name: 'Replay speed 0.5×' }).click();
+    assert.equal(await slider.inputValue(), paused);
+    record('Market Flow continuous replay and agent alignment', playback);
+    await page.getByRole('button',{name:'Exit replay'}).click();
+    await page.getByRole('button',{name:'3D',exact:true}).click();
+    record('Market Flow time zoom and drag to replay', { beforeZoom, afterZoom, mapBox });
 
     const market = await page.evaluate(() => ({
       rows: document.querySelectorAll('.watchlist li').length,
@@ -133,7 +181,7 @@ try {
     assert.equal(individualIcons.length, 0, `expected no per-symbol icon calls, got ${individualIcons.length}`);
     record('live snapshot and batched icons', { ...market, iconRequests: iconRequests.length, individualIcons: individualIcons.length });
 
-    await page.screenshot({ path: 'evidence/desktop.png', fullPage: true });
+    await page.screenshot({ path: 'evidence/personal/desktop.png', fullPage: true });
 
     // Focus must come from the in-memory snapshot; only about + runs are fetched.
     const focusCursor = apiPaths.length;
@@ -162,18 +210,17 @@ try {
         visualisations: document.querySelectorAll('.dossier .pane .viz-card').length,
         ribbon: !!document.querySelector('.dossier .pane .ribbon'),
         about: !!document.querySelector('.about-block'),
-        aboutText: document.querySelector('.about-block')?.innerText.replace(/\s+/g, ' ').slice(0, 160) ?? '',
+        aboutHeadings: [...document.querySelectorAll('.about-block h3')].map(h => h.textContent.trim()),
         pane: pane ? { client: pane.clientHeight, scroll: pane.scrollHeight } : null,
       };
     });
     assert.equal(marketTab.metrics, 12, `expected 12 market metrics, got ${marketTab.metrics}`);
     assert.ok(marketTab.visualisations >= 3, `expected market visualisations, got ${marketTab.visualisations}`);
     assert.ok(marketTab.ribbon, 'expected the 7d position ribbon');
-    assert.match(marketTab.aboutText, /about/i);
-    assert.match(marketTab.aboutText, /know/i);
+    assert.deepEqual(marketTab.aboutHeadings, ['About', 'Know more']);
     assert.ok(marketTab.pane.scroll >= marketTab.pane.client - 2, 'market pane should be filled by its content');
     record('market tab', marketTab);
-    await page.screenshot({ path: 'evidence/dossier-market.png', fullPage: true });
+    await page.screenshot({ path: 'evidence/personal/dossier-market.png', fullPage: true });
 
     const chartCursor = apiPaths.length;
     await page.getByRole('button', { name: 'Chart', exact: true }).click();
@@ -196,7 +243,7 @@ try {
     assert.equal(chart.profileCurrent, 1, 'exactly one profile bin should mark the current price');
     assert.deepEqual(apiPaths.slice(chartCursor).sort(), [`/api/asset/${target}`]);
     record('chart tab', chart);
-    await page.screenshot({ path: 'evidence/dossier-chart.png', fullPage: true });
+    await page.screenshot({ path: 'evidence/personal/dossier-chart.png', fullPage: true });
 
     await page.getByRole('button', { name: 'Pools', exact: true }).click();
     await page.waitForSelector('.dossier .pools li');
@@ -209,7 +256,7 @@ try {
     assert.ok(pools.legend >= 2, `expected DEX concentration legend, got ${pools.legend}`);
     assert.ok(pools.donut, 'expected the DEX concentration donut');
     record('pools tab', pools);
-    await page.screenshot({ path: 'evidence/dossier-pools.png', fullPage: true });
+    await page.screenshot({ path: 'evidence/personal/dossier-pools.png', fullPage: true });
 
     await page.getByRole('button', { name: 'Markets', exact: true }).click();
     await page.waitForSelector('.dossier .tickers li');
@@ -224,7 +271,7 @@ try {
     assert.match(markets.trustLegend, /GREEN/);
     assert.ok(markets.spread, 'expected the price spread ribbon');
     record('markets tab', markets);
-    await page.screenshot({ path: 'evidence/dossier-markets.png', fullPage: true });
+    await page.screenshot({ path: 'evidence/personal/dossier-markets.png', fullPage: true });
 
     // Return to SOL (from Market, so no detail refetch) so Evidence can show the recorded run.
     await page.getByRole('button', { name: 'Market', exact: true }).click();
@@ -251,7 +298,7 @@ try {
     assert.ok(evidenceTab.runs > 0 ? evidenceTab.journal : evidenceTab.empty, 'expected journal runs or an explicit empty state');
     assert.ok(evidenceTab.journal || evidenceTab.recognition || evidenceTab.empty, 'evidence pane must not be blank');
     record('evidence tab', evidenceTab);
-    await page.screenshot({ path: 'evidence/dossier-evidence.png', fullPage: true });
+    await page.screenshot({ path: 'evidence/personal/dossier-evidence.png', fullPage: true });
 
     // No detail refetch when revisiting tabs already loaded.
     const assetCalls = apiPaths.filter(path => path.startsWith('/api/asset/'));
@@ -268,29 +315,31 @@ try {
     record('watchlist scroll', scroll);
   }
 
-  // The island is a chat, not a button bar.
   const island = page.locator('[data-testid="living-island"]');
+  const toggle = island.locator('.agent-toggle');
   await island.hover();
-  await page.locator('.tactical-island.is-expanded').waitFor({ timeout: 7000 });
-  const chat = await page.evaluate(() => ({
-    composer: !!document.querySelector('.island-input'),
-    placeholder: document.querySelector('.island-input')?.getAttribute('placeholder') ?? null,
-    hint: document.querySelector('.thread-hint')?.textContent.trim() ?? null,
-    buttons: document.querySelectorAll('.tactical-island button').length,
-    status: document.querySelector('.island-status')?.innerText.replace(/\s+/g, ' ').trim() ?? null,
-  }));
-  assert.ok(chat.composer, 'expanded island must expose the chat composer');
-  assert.equal(chat.buttons, 0, `island must be pure chat, found ${chat.buttons} buttons`);
-  assert.match(chat.hint ?? '', /Ask about .*asset/i);
-  record('island is chat-only', chat);
-  await page.mouse.move(1, 1);
+  assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
+  await toggle.press('Enter');
+  await island.locator('.xenos-socket .xenos').waitFor();
+  const input = island.locator('.island-input');
+  await input.waitFor();
+  if (live) {
+    await island.getByText('Explain SOL', {exact:true}).click();
+    assert.match(await input.inputValue(), /SOL/);
+    assert.match(await island.locator('.intro').innerText(), /CoinGecko/);
+    await page.screenshot({ path:'evidence/personal/chat.png' });
+  }
+  await input.press('Escape');
+  assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
+  record('keyboard and contextual chat', {live});
 
   if (live) {
     const mobile = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 1 });
     const mobilePaths = [];
+    await mobile.context().addCookies(await page.context().cookies());
     await instrument(mobile, mobilePaths);
-    await mobile.goto(origin, { waitUntil: 'domcontentloaded' });
-    await mobile.locator('[data-testid="market-map"] canvas').waitFor({ timeout: 30000 });
+    await mobile.goto(origin + '/app', { waitUntil: 'domcontentloaded' });
+    await mobile.locator('[data-testid="market-flow"] canvas').waitFor({ timeout: 30000 });
     await mobile.waitForTimeout(1500);
     const mobileLayout = await mobile.evaluate(() => ({
       body: document.documentElement.scrollWidth,
@@ -306,7 +355,12 @@ try {
     assert.equal(mobileLayout.dossier, 'none');
     assert.ok(mobileLayout.island, 'island must remain visible on mobile');
     record('mobile layout', mobileLayout);
-    await mobile.screenshot({ path: 'evidence/mobile.png', fullPage: true });
+    await mobile.screenshot({ path: 'evidence/personal/mobile.png', fullPage: true });
+    await mobile.locator('.agent-toggle').tap();
+    await mobile.locator('.island-input').waitFor();
+    await mobile.locator('.xenos-socket .xenos').waitFor();
+    await mobile.waitForTimeout(200);
+    await mobile.screenshot({path:'evidence/personal/chat-mobile.png'});
     await mobile.close();
   }
 
@@ -326,6 +380,6 @@ try {
 } finally {
   await browser?.close();
   server.kill();
-  await writeFile('evidence/qualification.json', JSON.stringify(evidence, null, 2));
+  await writeFile('evidence/personal/qualification.json', JSON.stringify(evidence, null, 2));
   console.log(JSON.stringify(evidence, null, 2));
 }

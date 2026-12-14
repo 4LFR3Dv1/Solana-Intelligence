@@ -1,3 +1,4 @@
+import {me} from '../presence.js';
 const getJson = async url => {
   const res = await fetch(url, { headers: { accept: 'application/json' } });
   const body = await res.json().catch(() => null);
@@ -21,7 +22,7 @@ export const fetchAutonomy = () => getJson('/api/autonomy');
 export const fetchInvestigation = async symbol => {
   const res = await fetch('/api/analyst/investigate', {
     method: 'POST',
-    headers: { 'content-type': 'application/json', accept: 'application/json' },
+    headers: { 'x-si-owner':me.value?.handle ?? '', 'content-type': 'application/json', accept: 'application/json' },
     body: JSON.stringify({ symbol }),
   });
   const body = await res.json().catch(() => null);
@@ -35,7 +36,7 @@ export const fetchInvestigation = async symbol => {
 export const fetchChat = async ({ message, symbol }) => {
   const res = await fetch('/api/analyst/chat', {
     method: 'POST',
-    headers: { 'content-type': 'application/json', accept: 'application/json' },
+    headers: { 'x-si-owner':me.value?.handle ?? '', 'content-type': 'application/json', accept: 'application/json' },
     body: JSON.stringify({ message, symbol }),
   });
   const body = await res.json().catch(() => null);
@@ -49,7 +50,7 @@ export const fetchChat = async ({ message, symbol }) => {
 export const fetchChatStream = async ({ message, symbol }, onStage) => {
   const res = await fetch('/api/analyst/chat', {
     method: 'POST',
-    headers: { 'content-type': 'application/json', accept: 'text/event-stream' },
+    headers: { 'x-si-owner':me.value?.handle ?? '', 'content-type': 'application/json', accept: 'text/event-stream' },
     body: JSON.stringify({ message, symbol, stream: true }),
   });
   if (!res.ok) {
@@ -62,7 +63,7 @@ export const fetchChatStream = async ({ message, symbol }, onStage) => {
     // A proxy or preview server may not stream; the JSON response is still valid.
     return res.json();
   }
-  if (!res.body) throw new Error('LLMRouter stream unavailable');
+  if (!res.body) throw new Error('Response stream unavailable');
 
   const reader = res.body.getReader();
   const decoder = new TextDecoder();
@@ -99,6 +100,6 @@ export const fetchChatStream = async ({ message, symbol }, onStage) => {
     error.code = failure.code ?? null;
     throw error;
   }
-  if (!result) throw new Error('LLMRouter stream ended without a result');
+  if (!result) throw new Error('Response stream ended without a result');
   return result;
 };

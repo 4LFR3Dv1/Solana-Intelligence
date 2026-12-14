@@ -1,18 +1,18 @@
 <template>
   <aside class="alerts">
     <header>
-      <span>Recognition</span>
+      <span>Market alerts</span>
       <small>{{ events.length }} active</small>
     </header>
 
-    <p v-if="!events.length" class="empty">No recognitions in the last window.</p>
+    <p v-if="!events.length" class="empty">No recent alerts for these assets.</p>
 
-    <ol v-else>
-      <li v-for="event in events" :key="event.id">
+    <ol v-else role="presentation">
+      <li v-for="event in events" :key="event.id" role="button" tabindex="0" @click="select(event)" @keydown.enter="select(event)" @keydown.space.prevent="select(event)">
         <div class="line">
           <b class="sym">{{ event.symbol }}</b>
           <span class="type">{{ label(event.type) }}</span>
-          <span class="mag">{{ magnitude(event) }}</span>
+          <span class="mag" :class="{loss:event.type==='momentum' && event.reason?.change24h<0}">{{ magnitude(event) }}</span>
         </div>
         <div class="meta">
           <span>{{ reason(event) }}</span>
@@ -24,6 +24,8 @@
 </template>
 
 <script setup>
+import {dispatch,assets} from '../state.js';
+function select(e){if (assets.value.some(a=>a.symbol===e.symbol)) dispatch({type:'focus_asset',symbol:e.symbol})}
 import { computed } from 'vue';
 
 const props = defineProps({ events: { type: Array, default: () => [] } });
@@ -54,5 +56,6 @@ li{padding:9px 14px;border-bottom:1px solid rgba(156,181,166,.08)}
 .type{font-size:.46rem;letter-spacing:.12em;color:var(--muted);border:1px solid var(--line);padding:1px 4px}
 .mag{margin-left:auto;font-family:var(--font-display);font-size:.95rem;color:var(--signal)}
 .meta{display:flex;justify-content:space-between;gap:10px;margin-top:3px;font-size:.46rem;letter-spacing:.06em;color:var(--dim)}
+.mag.loss{color:var(--loss)}
 @media(max-width:900px){.alerts{display:none}}
 </style>

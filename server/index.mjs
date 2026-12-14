@@ -1,6 +1,6 @@
 import { createServer } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
-import { join, extname, normalize } from 'node:path';
+import { join, extname, normalize, sep } from 'node:path';
 import { handleApi } from './api.mjs';
 
 const root = join(process.cwd(), 'dist');
@@ -12,16 +12,43 @@ const types = {
   '.css': 'text/css; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
   '.svg': 'image/svg+xml',
+  '.jpg': 'image/jpeg',
   '.png': 'image/png',
+  '.webp': 'image/webp',
   '.woff2': 'font/woff2',
 };
 
+const site = process.env.VITE_SITE_ORIGIN && new URL(process.env.VITE_SITE_ORIGIN);
+const terminal = process.env.VITE_TERMINAL_ORIGIN && new URL(process.env.VITE_TERMINAL_ORIGIN);
 const server = createServer(async (req, res) => {
-  if (req.url?.startsWith('/api/')) return handleApi(req, res);
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  if (process.env.RAILWAY_ENVIRONMENT_ID) res.setHeader('X-Frame-Options', 'DENY');
+  if (/^\/(?:brand\/mark\.svg|favicon\.ico)(?:\?|$)/.test(req.url)) {
+    res.writeHead(302, { location: '/brand/xenos-112.webp' });
+    return res.end();
+  }
+  if (req.url?.startsWith('/api/')) {
+    try {
+      await handleApi(req, res);
+    } catch {
+      if (res.headersSent) return res.end();
+      res.writeHead(500, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+      res.end(JSON.stringify({ error: 'request_failed' }));
+    }
+    return;
+  }
+  if (site && terminal && site.host !== terminal.host && req.headers.host === site.host &&
+      /^\/(?:app(?:[/?]|$)|@)/.test(req.url) && ['GET', 'HEAD'].includes(req.method)) {
+    res.writeHead(307, { location: terminal.origin + req.url });
+    return res.end();
+  }
 
-  const path = normalize(decodeURIComponent((req.url || '/').split('?')[0]));
+  let path;
+  try { path=normalize(decodeURIComponent((req.url || '/').split('?')[0])); }
+  catch { res.statusCode=400; return res.end(); }
   const file = join(root, path === '/' ? 'index.html' : path);
-  if (!file.startsWith(root)) {
+  if (!file.startsWith(root + sep)) {
     res.statusCode = 403;
     return res.end('forbidden');
   }
@@ -47,6 +74,7 @@ const server = createServer(async (req, res) => {
   }
 });
 
-server.listen(port, '127.0.0.1', () => {
-  console.log(`Solana Intelligence on http://127.0.0.1:${port}`);
+const host = process.env.HOST || '127.0.0.1';
+server.listen(port, host, () => {
+  console.log(`Solana Intelligence on http://${host}:${server.address().port}`);
 });
