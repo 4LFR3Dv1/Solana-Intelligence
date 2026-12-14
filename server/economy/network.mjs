@@ -64,6 +64,14 @@ export function creatorNetwork({ space: s, snapshot, liquidityOf, clock, config 
     WHEN NEW.address IS NOT OLD.address BEGIN
     UPDATE listings SET withdrawn=unixepoch()*1000 WHERE owner=OLD.owner AND amount>0 AND withdrawn IS NULL;
   END;`);
+  s.db.exec(`CREATE TABLE IF NOT EXISTS market_settings(owner TEXT PRIMARY KEY,indexed INTEGER NOT NULL);
+    CREATE TRIGGER IF NOT EXISTS stop_index AFTER UPDATE OF visible ON accounts WHEN NEW.visible=0 BEGIN
+      DELETE FROM market_settings WHERE owner=NEW.handle;
+    END;`);
+  function index(owner,value) {
+    check(typeof value==='boolean' && (!value || s.account(owner).visible),'Publish a profile before enabling indexing');
+    s.run('INSERT OR REPLACE INTO market_settings VALUES(?,?)',owner,Number(value));
+  }
   const active = `SELECT l.* FROM listings l JOIN accounts a ON a.handle=l.owner
     LEFT JOIN wallets w ON w.owner=l.owner WHERE l.withdrawn IS NULL AND a.visible=1 AND
     (l.amount=0 OR l.recipient=w.address)`;
@@ -265,6 +273,7 @@ export function creatorNetwork({ space: s, snapshot, liquidityOf, clock, config 
     );
     return {
       ...browse(owner),
+      indexed:!!s.one('SELECT indexed FROM market_settings WHERE owner=?',owner)?.indexed,
       history,
       totals,
       pending,
@@ -384,6 +393,8 @@ export function creatorNetwork({ space: s, snapshot, liquidityOf, clock, config 
   }
   return {
     get,
+    index,
+    enabled:!!config,
     browse,
     dashboard,
     publish,

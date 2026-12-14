@@ -38,8 +38,7 @@ const chart = computed(() => {
         have flagged it in the last seven days.
       </p>
       <p>
-        Publish a rule in Network and people or agents can request a fresh report. Offer it for free or charge
-        USDC through x402. Your journal stays private.
+        Publish a free rule in Network so people and agents can request fresh reports. Preview USDC pricing for x402 services. Your journal stays private.
       </p>
       <a class="pill primary" href="/developers">Explore services <ArrowUpRight :size="17" /></a>
     </div>

@@ -12,6 +12,7 @@ const files = [
   'package.json',
   'package-lock.json',
   'src/preferences.js',
+  'src/examples.js',
   'src/symbols.js',
   'src/market-intent.js',
   'src/flow/series.js',
@@ -45,6 +46,7 @@ await writeFile(
   join(stage, 'Dockerfile'),
   [
     'FROM node:24-bookworm-slim',
+    'RUN apt-get update && apt-get install -y --no-install-recommends fonts-dejavu-core',
     'WORKDIR /app',
     'COPY package*.json ./',
     'RUN npm ci --omit=dev --no-fund --no-audit',

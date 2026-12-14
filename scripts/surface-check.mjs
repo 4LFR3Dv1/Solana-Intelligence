@@ -58,10 +58,11 @@ export async function checkSurfaces({ origin, page, shot, nav, click }) {
     await p.setViewportSize({ width, height });
     await p.evaluate(() => scrollTo(0, 0));
     await shot(p, 'landing-' + width);
+    if(width===1440 || width===320) await p.locator('#economy').screenshot({path:'evidence/space-test-economy-'+width+'.png',style:'.site-bar,.skip{visibility:hidden!important}'});
     const failures = await p.evaluate(() =>
       [
         ...document.querySelectorAll(
-          '.site-bar,.hero-copy,.story,.demo,.demo-head,.flow-head,.flow-sub,.demo-plot,.demo-body,.faq,.features,.stack,.persona,.site-foot,.bubble,.find,.entry,.choices,.rule-card,.rule-row,.rule-note',
+          '.site-bar,.hero-copy,.ae,.calculator,.story,.demo,.demo-head,.flow-head,.flow-sub,.demo-plot,.demo-body,.faq,.features,.stack,.persona,.site-foot,.bubble,.find,.entry,.choices,.rule-card,.rule-row,.rule-note',
         ),
       ]
         .filter((el) => {
@@ -77,6 +78,11 @@ export async function checkSurfaces({ origin, page, shot, nav, click }) {
     assert.deepEqual(failures, [], 'overflow ' + width + JSON.stringify(failures));
   }
   assert.equal(await p.evaluate(() => document.getAnimations().length), 0);
+  const referralToggle=p.getByRole('switch',{name:'Referred purchase'});
+  await referralToggle.click();
+  await p.locator('.calculator').getByText('0.8972 USDC').waitFor();
+  await referralToggle.click();
+  await p.locator('.calculator').getByText('0.7472 USDC').waitFor();
   await click(p, 'Navigation menu');
   assert(
     await p
@@ -157,13 +163,25 @@ export async function checkSurfaces({ origin, page, shot, nav, click }) {
   await p.evaluate(() => {
     window.phantom = { solana: {
       isPhantom: true,
-      publicKey: '11111111111111111111111111111111',
-      connect: async () => ({}),
+      connect: () => new Promise((resolve, reject) => {
+        window.failConnection = () => reject({code:-32603,message:'Unexpected error'});
+        window.declineConnection = () => reject({ code: 4001 });
+        window.acceptConnection = () => resolve({ publicKey: '11111111111111111111111111111111' });
+      }),
       signMessage: () => { throw Error('Guest must never sign'); },
     } };
   });
   await click(p, 'Wallet');
   await click(p, 'Connect Phantom');
+  await p.getByText('Waiting for Phantom…').waitFor();
+  await p.evaluate(() => window.failConnection());
+  await p.getByText(/Phantom · Connection failed \(-32603\)/).waitFor();
+  await p.getByRole('link',{name:/Phantom connection help/}).waitFor();
+  await click(p, 'Connect Phantom');
+  await p.evaluate(() => window.declineConnection());
+  await p.getByText('Connection declined in Phantom.').waitFor();
+  await click(p, 'Connect Phantom');
+  await p.evaluate(() => window.acceptConnection());
   await p.locator('.funds').getByText(/Slot 42/).waitFor();
   assert(await p.locator('.si-sheet').evaluate(el => el.scrollWidth <= el.clientWidth));
   await click(p, 'Clear wallet view');

@@ -1,4 +1,13 @@
 <script setup>
+import Disclosure from '../design/Disclosure.vue';
+const positions = computed(() =>
+  me.value.holdings.map((h) => {
+    const asset = assets.value.find((a) => a.id === h.coin);
+    return { ...h, label: asset?.symbol ?? h.coin, value: asset?.price * h.quantity };
+  }),
+);
+const portfolio = computed(() => positions.value.reduce((sum, h) => sum + h.value, me.value.cents / 100));
+
 import Funds from './Funds.vue';
 import ChoiceMenu from '../design/ChoiceMenu.vue';
 import { computed, ref, onUnmounted, watch, nextTick } from 'vue';
@@ -140,16 +149,13 @@ function confirm(mode) {
     :symbol="inputSymbol"
     :cost="route?.wire ? route.fee + route.rent : null"
   />
-  <div class="si-stats" v-if="!me.wallet && prefs.assist && !handoff">
-    <div>
-      <strong>{{ usd(me.cents / 100) }}</strong
-      >Paper cash
-    </div>
-    <div>
-      <strong>{{ me.wallet ? 'Linked' : 'Optional' }}</strong
-      >Wallet
-    </div>
-  </div>
+  <template v-if="!me.wallet && !handoff">
+    <small
+      >Solana mainnet · Connect a wallet to see available funds. You can review prices without
+      connecting.</small
+    >
+    <button @click="open('wallet')">Connect wallet</button>
+  </template>
   <p v-if="!prefs.assist">Trade preparation is disabled. Enable it under Agent in settings.</p>
   <template v-else-if="handoff">
     <p>
@@ -212,17 +218,6 @@ function confirm(mode) {
       </div>
       <small v-if="Number(amount) > budget">Above your wallet budget. You can still preview the price.</small>
     </template>
-    <div v-else-if="!quote && side === 'buy'" class="si-segments">
-      <button
-        v-for="size in [25, 100, 250, 500]"
-        :key="size"
-        :disabled="pending"
-        :aria-pressed="amount === String(size)"
-        @click="amount = String(size)"
-      >
-        {{ usd(size) }}
-      </button>
-    </div>
     <button :class="{ 'si-primary': !quote }" :disabled="!amount || !asset || pending" @click="review">
       {{ quote ? 'Refresh price' : 'Review trade' }}
     </button>
@@ -267,10 +262,6 @@ function confirm(mode) {
       <small>CoinGecko · {{ time(quote.observedAt) }} · estimates exclude slippage and fees.</small>
       <code v-if="quote.mint">{{ quote.mint }}</code>
       <p v-if="overCap">Above your {{ usd(prefs.tradeCap / 100) }} trade limit. Preview only.</p>
-      <button v-if="!converting" :disabled="pending || !left" class="si-primary" @click="confirm('paper')">
-        Confirm paper {{ side }} · {{ usd(quote.cents / 100) }}
-      </button>
-      <small v-if="!converting">Simulation · {{ usd(me.cents / 100) }} in paper cash</small>
       <button v-if="quote.mint" :disabled="!left || pending" @click="priceRoute()">
         {{ route ? 'Refresh Jupiter quote' : 'Get Jupiter quote' }}
       </button>
@@ -352,8 +343,33 @@ function confirm(mode) {
       >
         {{ converting ? 'Prepare USDT → USDC on Jupiter' : 'Prepare ' + side + ' on Jupiter · USDC' }}
       </button>
-      <button v-else-if="!me.wallet" @click="open('wallet')">Connect wallet for real swaps</button>
-      <small v-else>Swap unavailable without a verified Solana mint.</small>
+
+      <small v-else-if="!quote.mint">Swap unavailable without a verified Solana mint.</small>
+      <Disclosure v-if="!converting" title="Practice portfolio · Simulation">
+        <h3>Paper portfolio</h3>
+        <div class="si-stats">
+          <div>
+            <strong>{{ usd(portfolio) }}</strong
+            >Estimated total
+          </div>
+          <div>
+            <strong>{{ usd(me.cents / 100) }}</strong
+            >Simulated cash
+          </div>
+        </div>
+        <small v-if="!Number.isFinite(portfolio)"
+          >At least one holding has no current market price. Total unavailable.</small
+        >
+        <small v-else>Simulated cash plus holdings at CoinGecko reference prices.</small>
+        <div class="si-row" v-for="r in positions" :key="r.coin">
+          <b>{{ r.label }}</b> <small>{{ r.quantity.toPrecision(7) }}</small
+          ><b>{{ usd(r.value) }}</b>
+        </div>
+        <button v-if="!converting" :disabled="pending || !left" class="si-primary" @click="confirm('paper')">
+          Confirm paper {{ side }} · {{ usd(quote.cents / 100) }}
+        </button>
+        <small v-if="!converting">Simulation · {{ usd(me.cents / 100) }} in paper cash</small>
+      </Disclosure>
     </section>
     <small v-if="!asset">This asset is outside the current market. A live reference is required.</small>
   </template>

@@ -5,7 +5,13 @@ import { fileURLToPath, URL } from 'node:url';
 function coingeckoApi() {
   const mount = server => {
     server.middlewares.use(async (req, res, next) => {
-      if (!req.url?.startsWith('/api/')) return next();
+      if (!req.url?.startsWith('/api/')) {
+        if (/^\/(marketplace|agents|services|categories|research|social|economy|robots\.txt|sitemap.*\.xml)(?:[/?]|$)/.test(req.url)) {
+          const {serveMarket}=await import('./server/api.mjs');
+          if(await serveMarket(req,res))return;
+        }
+        return next();
+      }
       const { handleApi } = await import('./server/api.mjs');
       try {
         await handleApi(req, res);

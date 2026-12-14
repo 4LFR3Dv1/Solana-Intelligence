@@ -14,6 +14,33 @@ const props = defineProps({
 const data = ref(null),
   loading = ref(false),
   failed = ref(false);
+const inventory = ref(null),
+  scanning = ref(false),
+  limit = ref(15);
+const tokens = computed(() =>
+  (inventory.value?.tokens ?? [])
+    .map((t) => {
+      const asset = assets.value.find((a) => a.tokenAddress === t.mint);
+      const price = t.stable ? 1 : asset?.price;
+      return {
+        ...t,
+        label: t.stable || asset?.symbol || 'Unknown token',
+        value: Number.isFinite(price) ? Number(t.quantity) * price : null,
+      };
+    })
+    .sort((a, b) => (b.value ?? -1) - (a.value ?? -1)),
+);
+async function scan(address, id) {
+  scanning.value = true;
+  try {
+    const r = await submit('inventory', { address });
+    if (id === serial && r.address === props.address) inventory.value = r;
+  } catch {
+    if (id === serial) inventory.value = null;
+  } finally {
+    if (id === serial) scanning.value = false;
+  }
+}
 const price = computed(() => assets.value.find((a) => a.id === 'solana')?.price);
 const total = computed(
   () => Number(data.value.usdt) + Number(data.value.usdc) + Number(data.value.sol) * price.value,
@@ -28,6 +55,7 @@ async function refresh() {
   failed.value = false;
   loading.value = true;
   const address = props.address;
+  if (!props.compact) void scan(address, id);
   try {
     const r = await submit('balances', { address });
     if (id === serial && r.address === props.address) data.value = r;
@@ -44,6 +72,8 @@ watch(
   () => props.address,
   () => {
     data.value = null;
+    inventory.value = null;
+    limit.value = 15;
     refresh();
   },
   { immediate: true },
@@ -60,15 +90,43 @@ onUnmounted(() => {
   <section class="funds" aria-label="Solana mainnet balances">
     <div class="si-row">
       <b>Mainnet · Wallet</b
-      ><button :disabled="loading" @click="refresh">{{ loading ? 'Checking…' : 'Refresh balances' }}</button>
+      ><button :disabled="loading || scanning" @click="refresh">
+        {{ loading || scanning ? 'Checking…' : 'Refresh balances' }}
+      </button>
     </div>
     <small v-if="failed" role="status"
       >Balance unavailable. Check the linked account and retry. Paper cash cannot fund a swap.</small
     >
+    <template v-if="!compact">
+      <div v-if="data" class="si-row">
+        <b>Native SOL</b><strong>{{ data.sol }} SOL</strong>
+      </div>
+      <small v-if="scanning" role="status">Reading SPL and Token-2022 accounts…</small>
+      <small v-else-if="!inventory" role="status">Token list unavailable. Refresh to retry.</small>
+      <template v-if="inventory">
+        <b>Token holdings · {{ tokens.length }}</b>
+        <small v-if="inventory.partial">Partial list. Some accounts could not be read.</small>
+        <small v-else-if="!tokens.length">No funded token accounts on this Solana address.</small>
+        <article v-for="t in tokens.slice(0, limit)" :key="t.mint" class="holding">
+          <div class="si-row wrap">
+            <b>{{ t.label }}</b
+            ><strong>{{ t.quantity }}</strong>
+          </div>
+          <small
+            >{{ t.program }} · {{ t.accounts }} account(s) {{ t.frozen ? ' · Includes frozen funds' : '' }}
+            {{ t.value == null ? ' · Unpriced' : ' · ≈ ' + usd(t.value) }}</small
+          >
+          <a :href="'https://explorer.solana.com/address/' + t.mint" target="_blank" rel="noreferrer"
+            >{{ t.mint }} ↗</a
+          >
+        </article>
+        <button v-if="limit < tokens.length" @click="limit += 15">Show more tokens</button>
+      </template>
+    </template>
     <template v-if="data">
       <div v-if="!compact" class="si-row">
-        <strong class="total">≈ {{ usd(total) }}</strong
-        ><small>SOL + USDT + USDC</small>
+        <small>Route balances · SOL and associated USDT / USDC only</small>
+        <strong v-if="Number.isFinite(total)">≈ {{ usd(total) }}</strong>
       </div>
       <div class="tokens">
         <div v-for="key in ['sol', 'usdt', 'usdc']" :key="key">
@@ -82,7 +140,8 @@ onUnmounted(() => {
       >
       <p v-if="!compact">
         <small
-          >SOL via CoinGecko. Stablecoins estimated at $1 each. Other accounts and assets excluded.</small
+          >CoinGecko prices where available. USDT and USDC estimated at $1. Route balances overlap with
+          holdings above.</small
         >
       </p>
       <small
@@ -146,9 +205,17 @@ onUnmounted(() => {
   gap: 12px;
   min-width: 0;
 }
-.total {
-  font-size: 26px;
-  letter-spacing: -0.04em;
+.holding {
+  border-top: 1px solid #ffffff20;
+  padding-top: 10px;
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.holding a {
+  font: 12px/1.5 monospace;
+  color: var(--signal);
 }
 .tokens {
   display: grid;

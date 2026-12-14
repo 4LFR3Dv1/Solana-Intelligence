@@ -1,7 +1,7 @@
 import { createServer } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
 import { join, extname, normalize, sep } from 'node:path';
-import { handleApi } from './api.mjs';
+import { handleApi, serveMarket } from './api.mjs';
 
 const root = join(process.cwd(), 'dist');
 const port = Number(process.env.PORT || 4173);
@@ -28,6 +28,8 @@ const server = createServer(async (req, res) => {
     res.writeHead(302, { location: '/brand/xenos-112.webp' });
     return res.end();
   }
+  try { if(await serveMarket(req,res))return; }
+  catch { res.writeHead(503,{'Cache-Control':'no-store'}); return res.end('Marketplace unavailable'); }
   if (req.url?.startsWith('/api/')) {
     try {
       await handleApi(req, res);

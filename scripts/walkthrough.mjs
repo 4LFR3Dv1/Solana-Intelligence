@@ -302,6 +302,7 @@ try {
   await btn('Investigate SOL').waitFor();
   await click(nav('Wallet'));
   await click('Connect Demo wallet');
+  await click('Sign ownership message');
   await approve();
   await readText('Address verified');
   await wait(1300);
@@ -328,7 +329,7 @@ try {
   await p.locator('.si-choice-list [data-value="volume"]').click();
   await p.locator('.net-form .si-choice').nth(2).click();
   await p.locator('.si-choice-list [data-value="50000"]').click();
-  await click(p.locator('.net-consent input'));
+  await click(p.locator('.net-consent input[required]'));
   await shot('strategy');
   await wait(1700);
   await click('Publish strategy');

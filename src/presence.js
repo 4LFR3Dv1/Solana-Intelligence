@@ -78,6 +78,7 @@ export async function submit(action, fields = {}) {
   if (
     [
       'balances',
+      'inventory',
       'challenge',
       'review',
       'offerData',
@@ -85,7 +86,7 @@ export async function submit(action, fields = {}) {
       'analyze',
       'quoteSwap',
       'simulateSwap',
-      'network',
+      'indexProfile', 'network',
       'publishService',
       'withdrawService',
       'watchService',
@@ -121,6 +122,7 @@ export async function boot() {
   await task(async () => {
     await refreshSpace();
     if (target) visitor.value = await request('?profile=' + target + (route[2] ? '&item=' + route[2] : ''));
+    else if (me.value && /[?&](service=|studio=1)/.test(location.search)) open('network');
     else if (me.value && (fresh.value.length || attention.value.length)) open('activity');
     else if (!me.value) open('setup');
   });

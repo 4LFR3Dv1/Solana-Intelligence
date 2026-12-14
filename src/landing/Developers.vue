@@ -33,6 +33,8 @@ const descriptions = {
   liquidity: 'Compare reported reserves with 24-hour volume. This ratio cannot predict execution prices.',
   risk: 'Measure the largest peak-to-trough decline and worst observed interval over seven days.',
 };
+const requestedService=new URLSearchParams(location.search).get('service');
+if(requestedService && Object.hasOwn(descriptions,requestedService))chosen.value=requestedService;
 const directory = ref(null),
   search = ref(''),
   networkError = ref(''),
@@ -264,7 +266,7 @@ onMounted(load);
                 !selected.available
                   ? 'Preview only. Sales unavailable.'
                   : Number(selected.amount)
-                    ? 'Verify the creator address independently before approving the offer.'
+                    ? 'Verify the creator address independently before approval.'
                     : 'Free strategy. Returns a report without a payment challenge.'
               }}</small>
             </template>

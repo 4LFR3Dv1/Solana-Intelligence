@@ -1,3 +1,4 @@
+import { marketplace } from './economy/pages.mjs';
 import { analystResponse } from './analyst-response.mjs';
 import { presenceApi } from './presence-api.mjs';
 import {
@@ -21,6 +22,7 @@ import { startCommunity, communityStatus } from './community.mjs';
 
 const presence = presenceApi({ snapshot, liquidityOf });
 const economy = presence.economy;
+export const serveMarket = marketplace(presence.space,economy.market);
 if (configured().key && process.env.SI_MONITOR !== '0') {
   setInterval(() => presence.scan(markets).catch(() => {}), 120000).unref();
 }

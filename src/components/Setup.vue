@@ -70,7 +70,7 @@ async function next(event) {
             }
           : draft.value,
       });
-      location.replace(location.pathname);
+      location.replace(location.pathname + (/[?&](service=|studio=1)/.test(location.search) ? location.search : ''));
     } catch (e) {
       step.value = 0;
       throw e;

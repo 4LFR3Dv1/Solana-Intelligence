@@ -19,9 +19,12 @@ const cg = createServer((req, res) => {
     let raw = '';
     req.on('data', chunk => { raw += chunk; });
     req.on('end', () => {
-      const { method } = JSON.parse(raw);
+      const { method,params } = JSON.parse(raw);
       const responses = {
         getGenesisHash: networks.mainnet.network.slice(7),
+        getTokenAccountsByOwner: {context:{slot:42},value:method==='getTokenAccountsByOwner' && params[1].programId.startsWith('Tokenz')?[{
+          pubkey:networks.mainnet.asset,account:{owner:params[1].programId,data:{parsed:{info:{owner:params[0],mint:networks.devnet.asset,tokenAmount:{amount:'123456',decimals:4}}}}}
+        }]:[]},
         getMultipleAccounts: { context: { slot: 42 }, value: [null, null, null] },
         getMinimumBalanceForRentExemption: 2039280,
       };
@@ -145,6 +148,7 @@ async function paper(p) {
   await click(p, 'Review trade');
   await p.getByText('Pool reserves').waitFor();
   await shot(p, 'trade');
+  await click(p, 'Practice portfolio · Simulation');
   await p.getByRole('button', { name: /Confirm paper buy/ }).click();
   await p.getByText('Paper trade recorded privately').waitFor();
 }
@@ -165,16 +169,28 @@ try {
   const address = bs58.encode(pair.publicKey.export({ format: 'der', type: 'spki' }).subarray(-32));
   await a.exposeFunction('testProof', (bytes) => [...sign(null, Buffer.from(bytes), pair.privateKey)]);
   await a.addInitScript((address) => {
-    window.solana = {
+    window.phantom = {solana: {
+      isPhantom:true,
       publicKey: address,
       connect: async () => {},
-      signMessage: async (bytes) => ({ signature: new Uint8Array(await window.testProof([...bytes])) }),
-    };
+      signMessage: async (bytes) => {
+        window.signCount=(window.signCount??0)+1;
+        if(window.signCount===1)throw Object.assign(Error('Unexpected error'),{code:-32603});
+        return { signature: new Uint8Array(await window.testProof([...bytes])) };
+      },
+    }};
   }, address);
   await create(a, 'alice');
   await nav(a, 'Wallet');
-  await click(a, 'Connect Browser wallet');
+  await click(a, 'Connect Phantom');
+  await a.getByText(/This message does not authorize transactions/).waitFor();
+  assert.equal(await a.evaluate(()=>window.signCount??0),0);
+  await click(a,'Sign ownership message');
+  await a.getByText(/Phantom · Signature failed \(-32603\)/).waitFor();
+  await click(a,'Sign ownership message');
   await a.getByText(address).waitFor();
+  await a.locator('.holding').getByText('12.3456').waitFor();
+  assert.equal(await a.getByText('Paper portfolio').count(),0);
   await a.locator('.funds').getByText(/Slot 42/).waitFor();
   assert.match(await a.locator('.funds').innerText(), /0.00203928 SOL/);
   await click(a, 'Close');
@@ -354,6 +370,19 @@ try {
   assert.equal(await review(a, 'Network publication'), 0);
   await click(a, 'Publish strategy');
   await a.getByText('Strategy published in Network').waitFor();
+  assert.equal((await a.request.get(origin+'/agents/alice')).status(),404);
+  await click(a, 'Enable public indexing');
+  await a.getByText('Remove from directory').waitFor();
+  const directory=await page(320,700);
+  await directory.goto(origin+'/marketplace');
+  await directory.getByRole('link',{name:/SOL · Drawdown risk/}).click();
+  const published=directory.url();
+  assert.ok(published.includes('/services/'));
+  assert.equal(await review(directory,'Public service'),0);
+  await shot(directory,'service-mobile');
+  await directory.getByRole('link',{name:'Review in terminal ↗'}).click();
+  await directory.getByPlaceholder('your_handle').waitFor();
+  await directory.close();
   await shot(a, 'network-studio');
   assert.equal(await review(a, 'Network studio'), 0);
   await b.reload();
@@ -392,6 +421,7 @@ try {
   await click(b, 'Close');
   await click(a, 'Withdraw listing');
   await a.getByText('My strategies · 0').waitFor();
+  assert.equal((await a.request.get(published)).status(),404);
   await click(a, 'Close');
   await nav(a, 'Profile and journal');
   assert.equal((await (await b.request.get(origin + '/api/x402/v1/network')).json()).listings.length, 0);

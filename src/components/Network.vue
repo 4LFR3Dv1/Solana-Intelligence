@@ -23,7 +23,8 @@ import AgentIdentity from './AgentIdentity.vue';
 
 const props = defineProps({ focus: String });
 const hours = ref(24);
-const page = ref('Browse'),
+const params=new URLSearchParams(location.search);
+const page = ref(params.get('studio')==='1'?'Studio':'Browse'),
   query = ref(props.focus ?? ''),
   directory = ref(null),
   offset = ref(0),
@@ -88,7 +89,20 @@ onUnmounted(() => {
   clearInterval(timer);
   seq++;
 });
-onMounted(() => load());
+onMounted(async()=>{
+  await load();
+  const id=params.get('service');
+  if(id && directory.value) {
+    try { listing.value=(await submit('network',{id})).listings[0]; }
+    catch(e){failure.value=e.message;}
+  }
+});
+function indexing(){
+  task(async()=>{
+    await submit('indexProfile',{value:!dashboard.value.indexed});
+    await load();
+  });
+}
 function reset(tab) {
   order.value = null;
   listing.value = null;
@@ -391,6 +405,8 @@ function purchase() {
         <small v-if="!dashboard.monitoring">Server monitoring disabled.</small>
         <button :disabled="pending" @click="changeWatch(w.id, true)">Revoke watch</button>
       </div>
+      <p>Allow search engines to index your public profile, current and future public services and shared investigations.</p>
+      <button :disabled="pending || !me.visible" @click="indexing">{{dashboard.indexed?'Remove from directory':'Enable public indexing'}}</button>
       <h3>My strategies · {{ dashboard.listings.length }}</h3>
       <button v-if="!dashboard.listings.length" @click="reset('Publish')">Create a strategy</button>
       <div class="si-row wrap" v-for="item in dashboard.listings" :key="item.id">

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { generateKeyPairSigner } from '@solana/kit';
-import { balances } from '../server/balances.mjs';
+import { balances, inventory } from '../server/balances.mjs';
 import { networks, tokenAccount } from '../server/economy/solana.mjs';
 import { swapProvider } from '../scripts/simulation.mjs';
 import { USDC, USDT, review, confirm, initTrading } from '../server/trades.mjs';
@@ -10,6 +10,47 @@ import { defaults } from '../src/preferences.js';
 import { jupiterQuote } from '../server/jupiter.mjs';
 import { TOKEN_PROGRAM_ADDRESS } from '@x402/svm';
 import bs58 from 'bs58';
+
+test('Solana inventory combines exact balances across accounts and flags missing programs', async () => {
+  const { address } = await generateKeyPairSigner();
+  let missing = false;
+  const rpc = async (method, args) => {
+    if (method === 'getGenesisHash') return networks.mainnet.network.slice(7);
+    assert.equal(method, 'getTokenAccountsByOwner');
+    const owner = args[1].programId;
+    if (missing && owner !== TOKEN_PROGRAM_ADDRESS) throw Error('offline');
+    const mint = owner === TOKEN_PROGRAM_ADDRESS ? USDT : address;
+    return {
+      context: { slot: 99 },
+      value: [USDC, USDT].map((pubkey, i) => ({
+        pubkey,
+        account: {
+          owner,
+          data: {
+            parsed: {
+              info: {
+                owner: address,
+                mint,
+                state: i ? 'frozen' : 'initialized',
+                tokenAmount: { amount: i ? '1' : '9007199254740993', decimals: 6 },
+              },
+            },
+          },
+        },
+      })),
+    };
+  };
+  const result = await inventory(address, rpc);
+  assert.equal(result.partial, false);
+  assert.deepEqual(
+    result.tokens.map((t) => t.program),
+    ['SPL', 'Token-2022'],
+  );
+  assert.equal(result.tokens[0].quantity, '9007199254.740994');
+  assert.equal(result.tokens[1].frozen, true);
+  missing = true;
+  assert.equal((await inventory(address, rpc)).partial, true);
+});
 
 test('Read-only mainnet snapshot distinguishes missing USDC from funded USDT and reserves rent', async () => {
   const { address } = await generateKeyPairSigner();

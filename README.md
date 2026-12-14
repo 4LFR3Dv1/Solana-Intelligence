@@ -16,13 +16,18 @@
 
 The x402 walkthrough uses test payments and a simulated swap. A TypeScript buyer checks a creator's volume rule twice with the same request key. It gets the same receipt and the creator records one test sale.
 
+## Public hackathon edition
+
+Run the terminal and marketplace from this repository alone. The public build includes CoinGecko research, Solana token inventory, wallet proof, Jupiter previews, public indexing with explicit consent and the original direct-to-creator x402 protocol. The pricing calculator illustrates a proposed distribution using fixed examples. Commercial pricing, referral attribution, treasury reconciliation and administration are excluded. No paid features are enabled by default. The hosted edition may differ.
+
+
 Open **Network** to find creator strategies, check a signal or delegate a free watch to Xenos. **Network → Following** opens the feed. **Network → Studio** manages listings, active watches, pending purchases and finalized revenue. See the [creator and agent walkthrough](docs/economy.md#creator-network).
 
 Visit [Developers](http://127.0.0.1:4173/developers) for the service catalog, HTTP examples and OpenAPI. [Explorer](http://127.0.0.1:4173/explorer) shows receipts published with separate payer consent. Both buying and selling are disabled by default. The [economy guide](docs/economy.md) covers the independent buyer and seller flows, test boundaries and recovery.
 
 ## Wallet balances and limits
 
-Open **Wallet** as a guest to connect Phantom or another compatible Solana wallet for a read-only snapshot. The server asks the configured mainnet RPC about the public address, native SOL and the associated SPL accounts for USDC and USDT. Closing the guest panel clears the view. In a saved workspace, signing an ownership message links the address until you unlink it. The wallet panel refreshes once a minute while visible. It excludes additional token accounts and prices stablecoins at $1 for the estimate.
+Open **Wallet** as a guest to connect Phantom or another compatible Solana wallet for a read-only snapshot. The server asks the configured mainnet RPC about the public address, native SOL and the associated SPL accounts for USDC and USDT. Closing the guest panel clears the view. In a saved workspace, signing an ownership message links the address until you unlink it. The wallet panel refreshes once a minute while visible. Wallet also lists SPL and Token-2022 balances aggregated by mint, separately from route funds. Stablecoins use a $1 estimate. Unpriced tokens show their mint. Simulated cash appears only under Practice portfolio after a trade review.
 
 **Customize → Agent** controls the per-trade size and the rolling 24-hour CoinGecko data allowance. USDT conversion uses exact input in hundredths of USDT and counts one USDT as one dollar toward the trade cap. Wallet budget is the smaller of the relevant stablecoin balance and the per-trade cap. Network service purchases are separate. Limits cannot control transactions signed outside the app.
 

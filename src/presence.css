@@ -135,7 +135,13 @@
   width: auto;
   padding: 5px;
 }
-.si-ui [role='alert'],
+.si-ui [role='alert'] {
+  overflow-wrap: anywhere;
+  color: #ffada6;
+  background: #301c24;
+  padding: 10px 12px;
+  border-radius: 12px;
+}
 .si-nav .si-panels {
   display: none;
 }

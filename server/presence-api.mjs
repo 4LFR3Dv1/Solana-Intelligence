@@ -1,4 +1,4 @@
-import { balances } from './balances.mjs';
+import { balances, inventory } from './balances.mjs';
 import { stablePrice } from './coingecko.mjs';
 import { USDT } from './trades.mjs';
 import { createSpace, check } from './space.mjs';
@@ -68,7 +68,7 @@ export function presenceApi({ space = createSpace(), snapshot, liquidityOf, prov
         cookie(token, 2592000);
         return send(res, 200, workspace(b.handle));
       }
-      if (b.action === 'balances') {
+      if (b.action === 'balances' || b.action === 'inventory') {
         check((who || null) === (b.actor || null), 'Account changed. Reload this tab.', 409);
         const address = who
           ? space.one('SELECT address FROM wallets WHERE owner=?', who)?.address
@@ -76,7 +76,7 @@ export function presenceApi({ space = createSpace(), snapshot, liquidityOf, prov
         check(address && address === b.address, 'Reconnect your wallet.', 409);
         throttle('balance:' + (who || req.socket.remoteAddress), 12);
         throttle('rpc:all', 60);
-        const result = await balances(address, providers.swaps?.rpc);
+        const result = await (b.action === 'inventory' ? inventory : balances)(address, providers.swaps?.rpc);
         if (who)
           check(
             space.one('SELECT address FROM wallets WHERE owner=?', who)?.address === address,
@@ -88,9 +88,13 @@ export function presenceApi({ space = createSpace(), snapshot, liquidityOf, prov
       check(who, 'Sign in to continue', 401);
       check(b.actor === who, 'Account changed. Reload this tab.', 409);
       throttle('user:' + who, 100);
+      if (b.action === 'indexProfile') {
+        market.index(who,b.value);
+        return send(res,200,{indexed:b.value});
+      }
       if (b.action === 'network')
         return send(res, 200, {
-          ...market.browse(null, b.query, b.offset),
+          ...market.browse(null, b.query, b.offset, b.id ?? null),
           dashboard: market.dashboard(who),
         });
       if (b.action === 'publishService') return send(res, 200, await market.publish(who, b));

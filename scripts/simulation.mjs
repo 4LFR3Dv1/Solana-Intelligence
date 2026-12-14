@@ -345,6 +345,16 @@ export async function swapProvider(owner, sell = false) {
         return state.genesis;
       case 'getLatestBlockhash':
         return { value: { blockhash: SYSTEM, lastValidBlockHeight: 150 } };
+      case 'getTokenAccountsByOwner':
+        return {
+          context: { slot: 1 },
+          value: params[1].programId === TOKEN ? [{
+            pubkey: await tokenAccount(owner, USDC),
+            account: { owner: TOKEN, data: { parsed: { info: {
+              owner, mint: USDC, state: 'initialized', tokenAmount: {amount:String(stable),decimals:6},
+            } } } },
+          }] : [],
+        };
       case 'getMultipleAccounts':
         return {
           context: { slot: 1 },

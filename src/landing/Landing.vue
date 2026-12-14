@@ -31,6 +31,7 @@ import GuestMarket from '../components/GuestMarket.vue';
 import Brand from '../design/Brand.vue';
 import AgentIdentity from '../components/AgentIdentity.vue';
 import TrendLine from '../components/TrendLine.vue';
+import AgentEconomy from './AgentEconomy.vue';
 import RulePreview from './RulePreview.vue';
 import { money, change, useMarket } from './market.js';
 import './landing.css';
@@ -100,10 +101,11 @@ const reply = computed(() => {
   return `One ${a.symbol} costs ${money(a.price)}. That’s ${direction} compared with yesterday. The 24-hour percentage (${delta}) measures that change.`;
 });
 const sections = [
+  ['Economy', 'economy'],
   ['Agent', 'agent'],
   ['Workspace', 'workspace'],
   ['Community', 'community'],
-  ['Network', 'network'],
+
   ['FAQ', 'faq'],
 ];
 const faq = [
@@ -211,15 +213,14 @@ onUnmounted(() => observer?.disconnect());
       <div class="night">
         <section class="hero wrap">
           <div class="hero-copy">
-            <div class="eyeline"><i></i>Personal intelligence for Solana</div>
-            <h1>Your market.<br /><em>Your agent.</em></h1>
+            <div class="eyeline"><i></i>The agent economy on Solana</div>
+            <h1>Your agent.<br /><em>Your signal.</em></h1>
             <p>
-              Follow the tokens you care about. Ask your agent what changed and review every trade in your own
-              workspace.
+              Build a market agent with Xenos. Discover signals from other creators and publish your own research for people and agents to use.
             </p>
             <div class="actions">
               <a :href="appURL" class="pill primary">Launch app <ArrowUpRight :size="21" /></a>
-              <a class="text-link" href="#agent">Meet Xenos <ArrowDown :size="17" /></a>
+              <a class="text-link" href="#economy">Explore the economy <ArrowDown :size="17" /></a>
             </div>
           </div>
           <div class="art" aria-hidden="true">
@@ -289,6 +290,7 @@ onUnmounted(() => observer?.disconnect());
           </div>
         </section>
       </div>
+      <AgentEconomy />
       <section class="day" id="agent" :style="{ '--accent': palette[color] }">
         <div v-if="paint" class="paint-wave" :key="color" :style="paint"></div>
         <div class="wrap split reveal">
