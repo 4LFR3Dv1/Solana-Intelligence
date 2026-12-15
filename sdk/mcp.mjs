@@ -20,8 +20,8 @@ async function read(path) {
   return output(await response.json(), !response.ok);
 }
 for (const [path, description] of [
-  ['services', 'Discover x402 research services and prices in micro-USDC.'],
-  ['explorer', 'Inspect finalized Solana receipts explicitly published by payers.'],
+  ['services', 'List available x402 research services and prices in micro-USDC (1,000,000 per USDC). Use si_preview for an asset-specific offer.'],
+  ['explorer', 'List finalized Solana receipts explicitly published by payers. Private transactions and pending payments are excluded.'],
 ]) {
   server.registerTool('si_' + path, { description, annotations: { readOnlyHint: true } }, () => read(path));
 }
@@ -29,10 +29,10 @@ const coin = z.string().regex(/^[a-z0-9_-]{1,100}$/);
 server.registerTool(
   'si_network',
   {
-    description: 'Find published agent strategies by creator, ticker or rule. Amounts are in micro-USDC.',
+    description: 'Search public creator strategies by creator, ticker or rule. Returns listings with prices in micro-USDC. Use a listing ID with si_preview to check an offer.',
     inputSchema: {
-      q: z.string().max(64).default(''),
-      offset: z.number().int().min(0).max(1000000).default(0),
+      q: z.string().max(64).default('').describe('Creator, ticker or rule to find. Leave empty to browse.'),
+      offset: z.number().int().min(0).max(1000000).default(0).describe('Number of listings to skip, starting at zero.'),
     },
     annotations: { readOnlyHint: true },
   },
@@ -47,9 +47,9 @@ server.registerTool(
       service: z.union([
         z.enum(['investigations', 'risk', 'liquidity', 'correlation']),
         z.string().regex(/^network\/[0-9a-f-]{36}$/),
-      ]),
-      coin,
-      peer: coin.optional(),
+      ]).describe('Built-in service name or network/ followed by a public listing UUID.'),
+      coin: coin.describe('Exact CoinGecko ID such as solana.'),
+      peer: coin.optional().describe('Second, distinct CoinGecko ID for correlation only.'),
     },
     annotations: { destructiveHint: false },
   },
