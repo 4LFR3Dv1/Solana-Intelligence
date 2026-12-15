@@ -1,40 +1,99 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="robots" content="noindex, nofollow">
-<title>Solana Intelligence · Long Tail judge walkthrough</title>
-<link rel="icon" href="/favicon.ico">
-<style>
-*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 80% 15%,#2e2049,transparent 46%),#0d0c13;color:#faf9ff;font:17px/1.55 system-ui,sans-serif}
-main{width:min(1160px,90%);margin:auto;padding:24px 0 60px}header,footer,nav,figcaption{display:flex;gap:18px;align-items:center;flex-wrap:wrap}header,figcaption{justify-content:space-between}header b{display:flex;align-items:center;gap:10px;letter-spacing:-.04em;font-size:20px}
-a{color:#cfbaff;text-underline-offset:5px}a:hover{color:white}a:focus-visible,video:focus-visible{outline:3px solid #8bffdb;outline-offset:5px}
-small,figcaption{font:600 12px/1.6 monospace;letter-spacing:.08em;text-transform:uppercase;color:#97f6d7}
-article,section{display:grid;gap:5%;grid-template-columns:1fr 1.25fr;align-items:center;padding:clamp(36px,6vw,86px) 0}
-h1,h2,h3{line-height:1.04;letter-spacing:-.055em;margin:14px 0}h1{font-size:clamp(46px,5.1vw,72px)}h2{font-size:clamp(32px,4vw,50px)}h3{font-size:23px}em{color:#c4a8ff;font-style:normal}p{color:#d5d1e0}figure{margin:0}video{width:100%;aspect-ratio:16/9;background:#101018;border-radius:18px;box-shadow:0 18px 70px #06050c88;display:block;object-fit:contain}figcaption{margin-top:15px;gap:8px}
-.go{background:#c6afff;color:#151024;padding:13px 20px;border-radius:30px;text-decoration:none;font-weight:700}.go:hover{background:white;color:#151024}
-section,footer,aside{border-top:1px solid #ffffff26}section{align-items:start;padding:44px 0}section p{max-width:46ch}aside{padding:20px 0}aside:first-child{border:0;padding-top:0}aside p{margin-bottom:0}footer{padding-top:25px}strong{color:white}
-@media(max-width:800px){article,section{grid-template-columns:1fr;gap:32px}header{gap:6px}nav{font-size:15px}h1{max-width:14ch}}
-</style>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Solana Intelligence · Long Tail judge walkthrough</title>
+  <meta name="description" content="Try Xenos, replay a Solana price move and follow the next one. A walkthrough for the CoinGecko Long Tail Consumer Apps track.">
+  <link rel="icon" href="/favicon.ico">
+  <link rel="stylesheet" href="/edition/site.css">
+  <link rel="stylesheet" href="/edition/judges.css">
+  <script src="/edition/judges.js" defer></script>
 </head>
-<body><main>
-<header><b><img width="46" height="46" src="/brand/xenos-112.webp" alt="">Solana Intelligence</b><small>Long Tail / Judge walkthrough</small></header>
-<article><div><small>01 / Meet Xenos</small>
-<h1>How much SOL can <em>10 USDC</em> buy?</h1>
-<p>Start with a harder question. How far did SOL fall the last time it turned? Xenos takes you back through the move before you connect a wallet.</p>
-<nav><a class="go" href="https://app.solanaintelligence.pro/">Try Market Flow ↗</a><a href="https://youtu.be/sKp1KAu-Ilo">Full pitch · 2:36</a></nav></div>
-<figure id="preview"><video controls playsinline preload="none" poster="/judges-flow.jpg" src="/xenos-preview.mp4" aria-label="Market Flow walkthrough with English captions"></video>
-<figcaption>Market Flow / 00:49 · English captions<a href="/xenos-preview.mp4">Open clip ↗</a></figcaption></figure></article>
-<section><div><small>02 / Replay the evidence</small><h2>What did the chart hide?</h2><p>Choose <strong>Explore without an account</strong>, select SOL and drag Replay. Exit to Focus. In a saved workspace, investigate SOL and compare the peak with the low that followed.</p><a href="https://www.coingecko.com/">Market data by CoinGecko ↗</a></div>
-<div><aside><small>Seven days in the recording</small><h2>10.79% <em>drawdown</em></h2><p>That was the largest drop from a peak to a later low in the sample. Your seven-day window will move with the market.</p></aside>
-<aside><small>Jupiter quote in the recording</small><h2>≈ 0.175 <em>SOL</em></h2><p>Enter 10 USDC in a saved workspace and compare the expected SOL with the minimum received. Stop before signing.</p></aside></div></section>
-<section><div><small>03 / Since the pitch</small><h2>Come back when SOL moves.</h2><p>Start with a single observation on Telegram. Set an alert to follow the next move, or ask a connected agent to check the data.</p><a href="https://x.com/byrenanmelo/status/2132568487877046469">Product update on X ↗</a></div>
-<div><aside><h3><a href="https://t.me/solanaintelligence_bot?start=SOL">Ask Xenos on Telegram ↗</a></h3><p>Open SOL, inspect the timestamp and source, then use /watch to choose what to follow. The community also gets hourly charts and a morning brief.</p></aside>
-<aside><h3><a href="https://app.solanaintelligence.pro/?wallet=1">Read a mainnet wallet ↗</a></h3><p>Connect Phantom to inspect SOL, SPL and Token-2022 balances. A separate ownership signature links the address to a saved workspace.</p></aside>
-<aside><h3><a href="https://app.solanaintelligence.pro/?trade=solana">Review an assisted trade ↗</a></h3><p>Jupiter provides the route. The terminal checks limits and simulates the transaction before asking you to sign in your wallet.</p></aside>
-<aside><h3><a href="https://solanaintelligence.pro/mcp">Explore the public MCP ↗</a></h3><p>Connect a compatible client and ask which Solana assets saw the largest increase in volume over 24 hours. The tools are read-only.</p></aside></div></section>
-<section><div><small>04 / Verification</small><h2>One request, one receipt.</h2><p>An external agent checked whether volume had doubled. It reached 1.80× the seven-day average. Retrying with the same key returned the original receipt and recorded one test sale.</p></div>
-<div><aside><small>Live integrations</small><p>CoinGecko supplied the historical observations. Jupiter returned a quote. The hosted terminal reads real mainnet balances.</p></aside><aside><small>Simulation in the pitch</small><p>Two x402 payments and one swap were simulated. No funds moved. The recording demonstrates the retry behavior and does not establish on-chain settlement.</p></aside></div></section>
-<footer><a href="https://github.com/4LFR3Dv1/Solana-Intelligence">Public source ↗</a><a href="https://github.com/4LFR3Dv1/Solana-Intelligence/blob/main/docs/pitch/Deck.pdf">Deck ↗</a><a href="https://github.com/4LFR3Dv1/Solana-Intelligence/blob/main/docs/pitch/Brief.pdf">Brief ↗</a><a href="https://solanaintelligence.pro/developers">Developer catalog ↗</a><a href="https://solanaintelligence.pro/explorer">Receipt explorer ↗</a></footer>
-</main></body></html>
+<body class="edition walkthrough">
+  <a class="skip" href="#content">Skip to content</a>
+  <header class="top">
+    <a class="brand" href="/" aria-label="Solana Intelligence home"><img src="/brand/xenos-112.webp" alt="" width="40" height="40"><span>Solana<br>Intelligence</span></a>
+    <nav id="main-nav" aria-label="Walkthrough">
+      <a href="#preview">Market Flow</a><a href="#evidence">Evidence</a>
+      <a href="https://github.com/4LFR3Dv1/Solana-Intelligence">GitHub ↗</a>
+      <a href="https://youtu.be/mP5XbG7Nzc4">Pitch · 2:36 ↗</a>
+    </nav>
+    <a class="launch" href="https://app.solanaintelligence.pro/">Open terminal ↗</a>
+    <button class="menu" aria-label="Menu" aria-expanded="false" aria-controls="main-nav"><i></i><i></i></button>
+  </header>
+  <main id="content">
+    <div class="hero-stage">
+      <div>
+        <small>Long Tail &nbsp; / &nbsp; Consumer Apps</small>
+        <h1>Meet <br>Xenos<span>.</span></h1>
+        <p>You open your phone and see SOL is down. How big was the fall? Xenos explains what changed and shows you where it happened.</p>
+        <div class="links">
+          <a class="action" href="https://solanaintelligence.pro/#agent">Try Xenos ↗</a>
+          <a class="pitch" href="https://youtu.be/mP5XbG7Nzc4">▶ Watch pitch · 2:36</a>
+        </div>
+        <small class="hint">No account or wallet needed</small>
+      </div>
+      <figure id="tour">
+        <video controls playsinline preload="none" width="1440" height="900" poster="/judges-xenos.jpg" src="https://solanaintelligence.pro/xenos-tour.mp4" aria-label="Silent tour of Xenos and the updated product" aria-describedby="tour-text"></video>
+        <figcaption><span>Product tour · 0:38 · Silent</span><a href="https://solanaintelligence.pro/xenos-tour.mp4">Open video ↗</a></figcaption>
+        <details id="tour-text"><summary>Read the walkthrough</summary>
+          <p>The visitor changes Xenos’s voice and color, then steps through a sample report purchase and adjusts the referral split. They switch between Telegram and a public profile, move a drawdown threshold and explore five read-only tools before opening the marketplace.</p>
+        </details>
+      </figure>
+    </div>
+    <section class="route" aria-label="Try it yourself">
+      <a href="https://solanaintelligence.pro/#agent"><small>01 / Personalize ↗</small><h2>Make it yours.</h2><p>Pick SOL and switch from Brief to Beginner. The same CoinGecko prices become a plain-language explanation.</p></a>
+      <a href="https://solanaintelligence.pro/#network"><small>02 / Investigate ↗</small><h2>Test a 5% fall.</h2><p>Move the threshold on Drawdown watch. The chart highlights when the price fell that far from an earlier high.</p></a>
+      <a href="https://t.me/solanaintelligence_bot?start=SOL"><small>03 / Follow ↗</small><h2>Leave the chart.</h2><p>Open SOL in Telegram and check the source and timestamp. Use <code>/watch SOL</code> to follow the next move.</p></a>
+    </section>
+    <section class="replay" id="preview">
+      <figure>
+        <video controls playsinline preload="none" poster="/judges-flow.jpg" src="/xenos-preview.mp4" aria-label="Market Flow walkthrough with English captions"></video>
+        <figcaption><span>Market Flow · 0:49 · English captions</span><a href="/xenos-preview.mp4">Open clip ↗</a></figcaption>
+      </figure>
+      <div>
+        <small>Market Flow / Seven days of SOL</small>
+        <h2>Replay the drop.</h2>
+        <p>In the terminal, choose <strong>Explore without an account</strong>. Select SOL, choose 7D and drag the Replay slider from a peak to the low that followed.</p>
+        <p>At 0:35 in the pitch, SOL fell <strong>10.79%</strong> from a peak. The December 15 snapshot at 0:50 shows <strong>12.45%</strong>. Each chart covers a different seven-day window.</p>
+        <div class="links"><a class="action" href="https://app.solanaintelligence.pro/">Try Market Flow ↗</a><a href="https://www.coingecko.com/">Data by CoinGecko ↗</a></div>
+      </div>
+    </section>
+    <section id="evidence" class="checks">
+      <div class="intro">
+        <small>Evidence / In the pitch</small>
+        <h2>What ran live?</h2>
+        <p>CoinGecko supplied the market data. Jupiter returned a real quote. We simulated the two x402 payments and the swap. No funds moved.</p>
+        <a class="action" href="https://youtu.be/mP5XbG7Nzc4?t=99">Watch the purchase · 1:39 ↗</a>
+      </div>
+      <div>
+        <article><h3><a href="https://app.solanaintelligence.pro/?trade=solana">Review a Jupiter quote ↗</a></h3>
+          <p>In the pitch, Jupiter quoted about 0.175 SOL for 10 USDC. In a saved workspace, compare a new quote with its minimum received. Stop before signing.</p></article>
+        <article><h3><a href="https://app.solanaintelligence.pro/?wallet=1">Read wallet balances ↗</a></h3>
+          <p>Optionally connect Phantom to view SOL, SPL and Token-2022 balances on mainnet. Linking an address across visits requires a separate message signature.</p></article>
+        <article><h3><a href="/developers">Inspect the x402 request ↗</a></h3>
+          <p>At 1:39 an agent checks whether volume doubled. It reached 1.80× the seven-day average. Retrying the simulated purchase with the same key returned the original receipt and recorded one test sale. The 10% platform fee shown at 2:11 is a proposal.</p></article>
+      </div>
+    </section>
+    <section class="more mast">
+      <div><small>Hosted integrations</small><h2>Ask from your agent.</h2>
+        <p>Connect a compatible assistant to the public MCP server. Try “How does SOL trading volume compare with its seven-day average?”</p>
+        <div class="links"><a class="action" href="https://solanaintelligence.pro/mcp">Explore MCP ↗</a><a href="/explorer">Receipt explorer ↗</a></div>
+      </div>
+      <span class="cover art-6" aria-hidden="true"><img loading="lazy" src="/edition/print-2.svg" width="800" height="460" alt=""></span>
+    </section>
+  </main>
+  <footer><div class="foot">
+    <a class="brand" href="/"><img src="/brand/xenos-112.webp" width="40" height="40" alt="">Solana<br>Intelligence</a>
+    <nav aria-label="Project materials">
+      <a href="https://github.com/4LFR3Dv1/Solana-Intelligence">Public source &amp; setup ↗</a>
+      <a href="https://github.com/4LFR3Dv1/Solana-Intelligence/blob/main/docs/pitch/Deck.pdf">Deck ↗</a>
+      <a href="https://github.com/4LFR3Dv1/Solana-Intelligence/blob/main/docs/pitch/Brief.pdf">Brief ↗</a>
+      <a href="https://x.com/byrenanmelo/status/2132983039861178662">Launch post ↗</a>
+      <a href="#content">Back to top ↑</a>
+    </nav>
+  </div></footer>
+</body>
+</html>
