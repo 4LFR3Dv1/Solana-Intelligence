@@ -10,6 +10,10 @@
 [![Jupiter quotes](https://img.shields.io/badge/Quotes-Jupiter-67dfc1?style=flat-square)](https://jup.ag/)
 [![Node 24](https://img.shields.io/badge/Node-24-6797ec?style=flat-square)](#run-locally)
 
+[![M8ven Score](https://m8ven.ai/badge/mcp/4lfr3dv1-solana-intelligence-a7pmnq?v=f994f2a373c8dce85c76c15ead56d857)](https://m8ven.ai/mcp/4lfr3dv1-solana-intelligence-a7pmnq?s=readme)
+[![Sato Score](https://satohub.ai/api/badge/solana-intelligence)](https://satohub.ai/verify/solana-intelligence)
+[![Glama MCP connector](https://img.shields.io/badge/Glama-MCP_connector-bfa8ff?style=flat-square)](https://glama.ai/mcp/connectors/pro.solanaintelligence/solana-intelligence)
+
 [**▶ Watch the pitch · 2:36**](https://youtu.be/sKp1KAu-Ilo) · [**Judge walkthrough**](https://solanaintelligence.pro/judges.html) · [**Open the terminal**](https://app.solanaintelligence.pro/)
 
 <a href="https://youtu.be/sKp1KAu-Ilo"><img src="docs/pitch/flow.gif" width="800" alt="Play the full pitch on YouTube. Preview of Xenos following SOL through the Market Flow replay."></a>
