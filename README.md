@@ -3,6 +3,8 @@
 
 # Solana Intelligence
 
+[Solana Intelligence](https://solanaintelligence.pro/) is a market research platform built by [SNE Labs](https://snelabs.pro/). [Xenos](https://solanaintelligence.pro/about#xenos) is its AI agent for investigating signals on Solana.
+
 **Would a 5% drop in SOL have triggered your alert last week?**
 
 Xenos shows where SOL fell from its previous high, explains the move in plain language and lets you check a Jupiter quote before connecting a wallet.
